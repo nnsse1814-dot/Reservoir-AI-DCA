@@ -84,7 +84,7 @@ with tab1:
                         eco_mask = q_forecast >= economic_limit
                         t_eco = t_forecast[eco_mask]
                         q_eco = q_forecast[eco_mask]
-                        eur_eco = np.trapz(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
+                        eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
                         m1, m2, m3, m4 = st.columns(4)
                         m1.markdown(f"<div class='metric-box'><b>qi:</b> {qi_opt:.0f} STB/D</div>", unsafe_allow_html=True)
