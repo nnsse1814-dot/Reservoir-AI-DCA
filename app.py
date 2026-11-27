@@ -46,7 +46,7 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     st.caption(f"Cut-off Rate: {economic_limit:.1f} STB/D")
 
 # Tabs Definition
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "🎲 Monte Carlo", "🧪 PVT", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Quick Calcs"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "🎲 Monte Carlo", "🧪 PVT", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit (New!)"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
@@ -227,14 +227,12 @@ with tab4:
 # ================= TAB 5: ADVANCED GEOSTEERING =================
 with tab5:
     st.markdown("#### 🎯 Advanced Geosteering Simulator (PeriScope Style)")
-    
     r1, r2, r3, r4 = st.columns(4)
     entry_tvd = r1.number_input("Entry TVD (ft)", value=5010.0, step=10.0)
     res_thick = r2.number_input("Payzone Thickness (ft)", value=25.0, step=1.0)
     dip_angle = r3.number_input("Formation Dip (deg)", value=1.5, step=0.1)
     sweet_spot = r4.number_input("Target Sweet Spot (ft from Top)", value=10.0, step=1.0)
 
-    # التصحيح الفعال لتفادي خطأ KeyError و AttributeError
     if 'md' not in st.session_state or 'inc' not in st.session_state or st.button("🔄 Initialize / Reset Wellpath"):
         st.session_state.md = [0.0]
         st.session_state.tvd = [entry_tvd]
@@ -297,40 +295,105 @@ with tab5:
 
 # ================= TAB 6: ADVANCED RE TOOLKIT =================
 with tab6:
-    st.markdown("#### 🧮 Advanced Reservoir Engineering Toolkit")
+    st.markdown("#### 🧮 Comprehensive Reservoir Engineering Toolkit")
     
-    with st.expander("1️⃣ Two-Phase IPR (Vogel's Equation)", expanded=True):
+    with st.expander("1️⃣ Two-Phase IPR (Vogel's Equation)"):
         v1, v2, v3, v4 = st.columns(4)
-        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0)
-        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0)
-        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0)
-        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0)
-        
-        if st.button("Generate IPR Curve"):
+        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0, key='vog_pr')
+        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0, key='vog_pb')
+        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0, key='vog_q')
+        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0, key='vog_pwf')
+        if st.button("Generate IPR Curve", key='btn_vogel'):
             if pwf_test < pr_v:
                 qmax = q_test / (1 - 0.2*(pwf_test/pr_v) - 0.8*(pwf_test/pr_v)**2)
                 pwf_arr = np.linspace(0, pr_v, 20)
                 q_arr = qmax * (1 - 0.2*(pwf_arr/pr_v) - 0.8*(pwf_arr/pr_v)**2)
-                
                 fig_ipr = go.Figure()
                 fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name='Vogel IPR', line=dict(color='#007acc', width=3)))
                 fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name='Test Point', marker=dict(color='red', size=10)))
-                fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=400)
+                fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e')
                 st.plotly_chart(fig_ipr, use_container_width=True)
-            else:
-                st.error("Test Pwf must be less than Pr.")
 
-    with st.expander("2️⃣ Gas Material Balance (P/Z Plot)"):
-        pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
-        edited_pz = st.data_editor(pz_df, num_rows="dynamic")
+    with st.expander("2️⃣ Horizontal Well Productivity (Joshi's Equation)", expanded=True):
+        st.write("Compare expected horizontal well production (e.g., A7H-LP3D) against a vertical well.")
+        j1, j2, j3, j4 = st.columns(4)
+        kh_j = j1.number_input("Horizontal Perm (md)", value=50.0, key='j_kh')
+        kv_j = j2.number_input("Vertical Perm (md)", value=5.0, key='j_kv')
+        h_j = j3.number_input("Reservoir Height (ft)", value=40.0, key='j_h')
+        L_j = j4.number_input("Horizontal Length (ft)", value=2000.0, key='j_L')
         
-        if st.button("Plot P/Z & Calculate OGIP"):
+        j5, j6, j7, j8 = st.columns(4)
+        re_j = j5.number_input("Drainage Radius (ft)", value=1500.0, key='j_re')
+        rw_j = j6.number_input("Wellbore Radius (ft)", value=0.328, key='j_rw')
+        mu_j = j7.number_input("Viscosity (cp)", value=1.2, key='j_mu')
+        dP_j = j8.number_input("Drawdown dP (psi)", value=500.0, key='j_dp')
+        
+        if st.button("Calculate Horizontal vs Vertical Rate", key='btn_joshi'):
+            bo_j = 1.15
+            beta = np.sqrt(kh_j / kv_j)
+            a_j = (L_j / 2) * (0.5 + np.sqrt(0.25 + (2 * re_j / L_j)**2))
+            
+            # Joshi's Horizontal Eq
+            denom_h = np.log((a_j + np.sqrt(a_j**2 - (L_j/2)**2)) / (L_j/2)) + (beta * h_j / L_j) * np.log(beta * h_j / (2 * rw_j))
+            Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * denom_h)
+            
+            # Vertical Eq (for comparison)
+            Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * np.log(re_j / rw_j))
+            
+            st.success(f"**Horizontal Well Rate (Qh):** {Qh:.0f} STB/D")
+            st.info(f"**Vertical Well Rate (Qv):** {Qv:.0f} STB/D &nbsp;&nbsp; | &nbsp;&nbsp; **Productivity Ratio (Qh/Qv):** {Qh/Qv:.1f}x")
+
+    with st.expander("3️⃣ Nodal Analysis (IPR vs VLP Intersection)"):
+        st.write("Find the natural operating point where the well will flow.")
+        n1, n2, n3, n4 = st.columns(4)
+        pr_n = n1.number_input("Reservoir Pres (Pr)", value=2500.0, key='n_pr')
+        pi_n = n2.number_input("Productivity Index (J)", value=2.5, key='n_pi')
+        pwh_n = n3.number_input("Tubing Head Pres (THP)", value=200.0, key='n_pwh')
+        tvd_n = n4.number_input("Well TVD (ft)", value=5000.0, key='n_tvd')
+        
+        if st.button("Plot Nodal Analysis", key='btn_nodal'):
+            q_arr_n = np.linspace(0, pr_n * pi_n * 1.2, 50)
+            
+            # IPR Straight Line
+            ipr_p = pr_n - (q_arr_n / pi_n)
+            ipr_p = np.where(ipr_p < 0, 0, ipr_p)
+            
+            # Simplified VLP (TPR) = Pwh + Hydrostatic + Friction(C*Q^2)
+            hydrostatic = 0.433 * 0.85 * tvd_n
+            friction_factor = 0.0001
+            vlp_p = pwh_n + hydrostatic + friction_factor * (q_arr_n ** 1.8)
+            
+            fig_nodal = go.Figure()
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name='IPR (Reservoir)', line=dict(color='#28a745', width=3)))
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name='VLP (Tubing)', line=dict(color='#ff9800', width=3)))
+            fig_nodal.update_layout(title="Nodal Analysis (System Performance)", xaxis_title="Rate (STB/D)", yaxis_title="Bottomhole Pressure (psi)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', yaxis=dict(range=[0, pr_n + 500]), xaxis=dict(range=[0, pr_n * pi_n]))
+            st.plotly_chart(fig_nodal, use_container_width=True)
+
+    with st.expander("4️⃣ Water Coning Critical Rate (Schols)"):
+        st.write("Estimate the maximum oil rate before water cones up into the perforations.")
+        w1, w2, w3, w4 = st.columns(4)
+        kh_w = w1.number_input("Permeability (md)", value=50.0, key='w_kh')
+        h_w = w2.number_input("Oil Zone Thickness (ft)", value=50.0, key='w_h')
+        hp_w = w3.number_input("Perforated Interval (ft)", value=20.0, key='w_hp')
+        sg_w = w4.number_input("Density Diff (Water - Oil) g/cc", value=0.25, key='w_sg') # (1.05 - 0.80)
+        
+        if st.button("Calculate Critical Rate", key='btn_cone'):
+            # Simplified Schols / Chierici Eq for Critical Rate
+            bo_w, mu_w, re_w, rw_w = 1.15, 1.2, 1000.0, 0.328
+            Qc = (0.00708 * kh_w * (sg_w * 0.433) * (h_w**2 - hp_w**2)) / (mu_w * bo_w * np.log(re_w / rw_w))
+            st.error(f"🚨 **Critical Oil Rate (Qc):** {Qc:.0f} STB/D")
+            st.caption("Exceeding this rate will cause premature water breakthrough due to coning.")
+
+    with st.expander("5️⃣ Gas Material Balance (P/Z Plot)"):
+        pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
+        edited_pz = st.data_editor(pz_df, num_rows="dynamic", key='pz_data')
+        
+        if st.button("Plot P/Z & Calculate OGIP", key='btn_pz'):
             try:
                 p_arr = edited_pz["Pressure (psi)"].values
                 z_arr = edited_pz["Z-factor"].values
                 gp_arr = edited_pz["Gp (BSCF)"].values
                 pz_calc = p_arr / z_arr
-                
                 slope, intercept = np.polyfit(gp_arr, pz_calc, 1)
                 ogip = -intercept / slope
                 
@@ -340,42 +403,40 @@ with tab6:
                 fig_pz = go.Figure()
                 fig_pz.add_trace(go.Scatter(x=gp_arr, y=pz_calc, mode='markers', name='Historical Data', marker=dict(size=10, color='red')))
                 fig_pz.add_trace(go.Scatter(x=fit_gp, y=fit_pz, mode='lines', name='P/Z Straight Line', line=dict(dash='dash', color='blue')))
-                fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF", xaxis_title="Cumulative Gas Production, Gp (BSCF)", yaxis_title="P/Z (psi)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=400)
+                fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF", xaxis_title="Gp (BSCF)", yaxis_title="P/Z (psi)", template="plotly_dark")
                 st.plotly_chart(fig_pz, use_container_width=True)
-            except Exception as e:
-                st.error("Please enter valid numerical data.")
+            except:
+                st.error("Invalid data.")
 
-    with st.expander("3️⃣ Horner Well Test Analysis (Build-up)"):
+    with st.expander("6️⃣ Horner Well Test Analysis (Build-up)"):
         h1, h2, h3, h4 = st.columns(4)
-        q_h = h1.number_input("Rate before shut-in (STB/D)", value=500.0)
-        bo_h = h2.number_input("Bo (rb/stb) ", value=1.2)
-        mu_h = h3.number_input("Viscosity (cp) ", value=1.5)
-        h_h = h4.number_input("Net Pay h (ft)", value=40.0)
+        q_h = h1.number_input("Rate (STB/D)", value=500.0, key='h_q')
+        bo_h = h2.number_input("Bo", value=1.2, key='h_bo')
+        mu_h = h3.number_input("Viscosity (cp)", value=1.5, key='h_mu')
+        h_h = h4.number_input("Net Pay (ft)", value=40.0, key='h_h')
         
         s1, s2 = st.columns(2)
-        slope = s1.number_input("Horner Slope m (psi/cycle)", value=50.0)
-        p1hr = s2.number_input("P at 1 hr (psi)", value=2500.0)
+        slope = s1.number_input("Horner Slope m (psi/cycle)", value=50.0, key='h_m')
+        p1hr = s2.number_input("P at 1 hr (psi)", value=2500.0, key='h_p1')
         
-        if st.button("Calculate Permeability & Skin"):
+        if st.button("Calculate Permeability & Skin", key='btn_horner'):
             k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope) * h_h)
             st.success(f"**Calculated Permeability (k):** {k_val:.1f} md")
-            st.info("Note: Skin calculation requires porosity, total compressibility, and wellbore radius to complete.")
 
-    with st.expander("4️⃣ Fractional Flow Curve Predictor (Waterflood)"):
+    with st.expander("7️⃣ Fractional Flow Curve (Waterflood)"):
         f1, f2 = st.columns(2)
-        mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5)
-        mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8)
+        mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5, key='f_muo')
+        mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8, key='f_muw')
         
-        if st.button("Plot Fractional Flow (fw)"):
+        if st.button("Plot Fractional Flow (fw)", key='btn_fw'):
             sw_f = np.linspace(0.2, 0.8, 50)
-            krw_f = 0.3 * ((sw_f - 0.2) / (0.6))**2
-            kro_f = 0.8 * ((0.8 - sw_f) / (0.6))**2
-            
+            krw_f = 0.3 * ((sw_f - 0.2) / 0.6)**2
+            kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
             fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
             
             fig_fw = go.Figure()
             fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name='Fractional Flow', line=dict(color='cyan', width=4)))
-            fig_fw.update_layout(title="Water Fractional Flow vs Saturation", xaxis_title="Water Saturation (Sw)", yaxis_title="Water Cut (fw)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=400)
+            fig_fw.update_layout(title="Water Fractional Flow vs Saturation", xaxis_title="Sw", yaxis_title="Water Cut (fw)", template="plotly_dark")
             st.plotly_chart(fig_fw, use_container_width=True)
 
 # 6. Signature Pane
