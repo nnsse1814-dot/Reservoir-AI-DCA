@@ -27,7 +27,7 @@ except:
     pass
 
 st.title("🌐 Sirte Reservoir Atlas")
-st.markdown("##### Advanced AI-DCA | Monte Carlo Volumetrics | PVT | ECLIPSE RelPerm")
+st.markdown("##### AI-DCA | Volumetrics | PVT | RelPerm | Geosteering Simulator")
 st.markdown("---")
 
 st.sidebar.markdown("### 🗂️ Input Tree")
@@ -45,7 +45,8 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.caption(f"Cut-off Rate: {economic_limit:.1f} STB/D")
 
-tab1, tab2, tab3, tab4 = st.tabs(["📉 AI-DCA Forecast", "🎲 Probabilistic Volumetrics", "🧪 PVT Modeling", "〰️ RelPerm (ECLIPSE)"])
+# إضافة التبويب الخامس
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["📉 AI-DCA Forecast", "🎲 Probabilistic Volumetrics", "🧪 PVT Modeling", "〰️ RelPerm (ECLIPSE)", "🎯 Geosteering Simulator"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
@@ -84,6 +85,8 @@ with tab1:
                         eco_mask = q_forecast >= economic_limit
                         t_eco = t_forecast[eco_mask]
                         q_eco = q_forecast[eco_mask]
+                        
+                        # تم التصحيح هنا لتعمل مع Numpy 2.0+
                         eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
                         m1, m2, m3, m4 = st.columns(4)
@@ -108,13 +111,13 @@ with tab1:
                         
                         st.plotly_chart(fig, use_container_width=True)
                     except RuntimeError:
-                        st.error("⚠️ فشل الذكاء الاصطناعي في إيجاد تطابق. تأكد من أن منحنى البئر يهبط بالفعل.")
+                        st.error("⚠️ فشل الذكاء الاصطناعي في إيجاد تطابق.")
                     except Exception as e:
                         st.error(f"⚠️ خطأ غير متوقع: {e}")
                 else:
                     st.warning("⚠️ لا توجد قراءات إنتاج كافية لإتمام العملية.")
         except Exception as e:
-            st.error(f"⚠️ حدث خطأ في قراءة ملف الإكسل. يرجى التأكد من عدم وجود خلايا مدمجة. التفاصيل: {e}")
+            st.error(f"⚠️ حدث خطأ في قراءة ملف الإكسل.")
     else:
         st.info("👈 Please upload well production data from the Input Tree to run the DCA.")
 
@@ -200,7 +203,86 @@ with tab4:
     swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
     st.markdown("**ECLIPSE SWOF Keyword Format**")
     st.dataframe(swof_df.style.format("{:.4f}"))
+
+# ================= TAB 5: GEOSTEERING SIMULATOR =================
+with tab5:
+    st.markdown("#### 🎯 Interactive Geosteering Simulator (Real-time TVD/MD Tracking)")
+    st.write("Navigate the drill bit through the dipping reservoir layer. Adjust inclination to stay in the sweet spot!")
     
+    # تهيئة الذاكرة المؤقتة للجلسة (Session State) لعمليات الحفر
+    if 'md' not in st.session_state:
+        st.session_state.md = [0.0]
+        st.session_state.tvd = [5010.0] # نقطة الدخول (Entry Point)
+        st.session_state.dip = 1.5 # درجة ميلان الطبقة
+
+    col_inc, col_stand, col_drill, col_reset = st.columns(4)
+    with col_inc:
+        inc = st.number_input("Target Inclination (deg)", min_value=70.0, max_value=110.0, value=90.0, step=0.1)
+    with col_stand:
+        step_length = st.number_input("Stand Length (ft MD)", value=90.0, step=30.0)
+    with col_drill:
+        st.write("")
+        if st.button("🛠️ Drill Next Stand"):
+            last_md = st.session_state.md[-1]
+            last_tvd = st.session_state.tvd[-1]
+            
+            new_md = last_md + step_length
+            # حساب التغير في العمق العمودي (TVD) بناءً على زاوية الميل
+            inc_rad = np.radians(inc)
+            new_tvd = last_tvd + step_length * np.cos(inc_rad)
+            
+            st.session_state.md.append(new_md)
+            st.session_state.tvd.append(new_tvd)
+    with col_reset:
+        st.write("")
+        if st.button("🔄 Reset Simulator"):
+            st.session_state.md = [0.0]
+            st.session_state.tvd = [5010.0]
+
+    # تجهيز مصفوفات الرسم
+    md_arr = np.array(st.session_state.md)
+    tvd_arr = np.array(st.session_state.tvd)
+
+    # حساب حدود الطبقة الجيولوجية (Geological Model)
+    max_md = max(1000, md_arr[-1] + 500)
+    plot_md = np.linspace(0, max_md, 100)
+    dip_rad = np.radians(st.session_state.dip)
+    
+    # الطبقة المنتجة (Payzone) تبدأ عند 5000 قدم وسماكتها 20 قدم
+    top_tvd = 5000.0 + plot_md * np.tan(dip_rad)
+    bot_tvd = top_tvd + 20.0 
+
+    # رسم الجيولوجيا ومسار البئر
+    fig4 = go.Figure()
+    # سقف المكمن (Top Sand)
+    fig4.add_trace(go.Scatter(x=plot_md, y=top_tvd, mode='lines', name='Top Sand (Shale Boundary)', line=dict(color='orange', width=2)))
+    # قاع المكمن (Base Sand) مع تعبئة اللون لتوضيح سمك الطبقة
+    fig4.add_trace(go.Scatter(x=plot_md, y=bot_tvd, mode='lines', name='Base Sand', fill='tonexty', fillcolor='rgba(255, 165, 0, 0.2)', line=dict(color='orange', width=2)))
+    # مسار البئر (Wellbore Trajectory)
+    fig4.add_trace(go.Scatter(x=md_arr, y=tvd_arr, mode='lines+markers', name='Well Trajectory', line=dict(color='#007acc', width=4), marker=dict(size=6, color='white')))
+    # موقع الحفارة الحالي (Bit Position)
+    fig4.add_trace(go.Scatter(x=[md_arr[-1]], y=[tvd_arr[-1]], mode='markers', name='Current Bit Position', marker=dict(color='red', size=14, symbol='star')))
+
+    fig4.update_yaxes(autorange="reversed") # عكس محور الصادات لأن العمق يزيد للأسفل
+    fig4.update_layout(title="Real-time Geosteering Monitor", xaxis_title="Measured Depth (MD) - ft", yaxis_title="True Vertical Depth (TVD) - ft", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=500)
+    
+    st.plotly_chart(fig4, use_container_width=True)
+
+    # تقييم حالة التوجيه الجيولوجي (Status Check)
+    bit_tvd = tvd_arr[-1]
+    bit_md = md_arr[-1]
+    current_top = 5000.0 + bit_md * np.tan(dip_rad)
+    current_bot = current_top + 20.0
+
+    if bit_tvd < current_top:
+        st.error(f"🚨 ALERT: Bit exited the reservoir into the OVERLYING SHALE! (TVD: {bit_tvd:.1f} ft)")
+    elif bit_tvd > current_bot:
+        st.error(f"🚨 ALERT: Bit exited the reservoir into the UNDERLYING SHALE! (TVD: {bit_tvd:.1f} ft)")
+    else:
+        dist_to_top = bit_tvd - current_top
+        dist_to_bot = current_bot - bit_tvd
+        st.success(f"✅ SUCCESS: Bit is navigating inside the sweet spot! | Dist to Top: {dist_to_top:.1f} ft | Dist to Base: {dist_to_bot:.1f} ft")
+
 # 6. Signature Pane
 st.markdown("<br><hr style='border-color: #333;'>", unsafe_allow_html=True)
 st.markdown(
