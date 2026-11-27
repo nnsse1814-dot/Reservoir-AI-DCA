@@ -27,7 +27,7 @@ except:
     pass
 
 st.title("🌐 Sirte Reservoir Atlas")
-st.markdown("##### AI-DCA | Volumetrics | PVT | RelPerm | Geosteering Simulator")
+st.markdown("##### AI-DCA | Volumetrics | PVT | RelPerm | Geosteering | RE Toolkit")
 st.markdown("---")
 
 st.sidebar.markdown("### 🗂️ Input Tree")
@@ -45,8 +45,8 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.caption(f"Cut-off Rate: {economic_limit:.1f} STB/D")
 
-# إضافة التبويب الخامس
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["📉 AI-DCA Forecast", "🎲 Probabilistic Volumetrics", "🧪 PVT Modeling", "〰️ RelPerm (ECLIPSE)", "🎯 Geosteering Simulator"])
+# إضافة التبويب السادس
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "🎲 Monte Carlo", "🧪 PVT", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Quick Calcs"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
@@ -85,8 +85,6 @@ with tab1:
                         eco_mask = q_forecast >= economic_limit
                         t_eco = t_forecast[eco_mask]
                         q_eco = q_forecast[eco_mask]
-                        
-                        # تم التصحيح هنا لتعمل مع Numpy 2.0+
                         eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
                         m1, m2, m3, m4 = st.columns(4)
@@ -123,7 +121,7 @@ with tab1:
 
 # ================= TAB 2: Monte Carlo Volumetrics =================
 with tab2:
-    st.markdown("#### 🎲 Probabilistic OOIP Assessment (10,000 Iterations)")
+    st.markdown("#### 🎲 Probabilistic OOIP Assessment")
     
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -161,11 +159,11 @@ with tab2:
             fig2.update_layout(title="OOIP Probability Distribution", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e')
             st.plotly_chart(fig2, use_container_width=True)
         else:
-            st.error("⚠️ يرجى التأكد من أن القيمة الدنيا (Min) أصغر من الأكثر احتمالاً (Most Likely) والأخيرة أصغر من القصوى (Max).")
+            st.error("⚠️ يرجى التأكد من أن القيمة الدنيا أصغر من القصوى.")
 
 # ================= TAB 3: PVT Modeling =================
 with tab3:
-    st.markdown("#### 🧪 Fluid Property Engine (Standing Correlation)")
+    st.markdown("#### 🧪 Fluid Property Engine (Standing)")
     c1, c2, c3, c4 = st.columns(4)
     api = c1.number_input("Oil API", value=35.0)
     yg = c2.number_input("Gas Gravity", value=0.75)
@@ -182,7 +180,7 @@ with tab3:
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
-    st.markdown("#### 〰️ Corey Relative Permeability Generator (ECLIPSE Ready)")
+    st.markdown("#### 〰️ Corey Relative Permeability Generator")
     c1, c2, c3, c4 = st.columns(4)
     swc = c1.slider("Connate Water (Swc)", 0.05, 0.30, 0.20)
     sor = c2.slider("Residual Oil (Sorw)", 0.10, 0.40, 0.25)
@@ -206,14 +204,11 @@ with tab4:
 
 # ================= TAB 5: GEOSTEERING SIMULATOR =================
 with tab5:
-    st.markdown("#### 🎯 Interactive Geosteering Simulator (Real-time TVD/MD Tracking)")
-    st.write("Navigate the drill bit through the dipping reservoir layer. Adjust inclination to stay in the sweet spot!")
-    
-    # تهيئة الذاكرة المؤقتة للجلسة (Session State) لعمليات الحفر
+    st.markdown("#### 🎯 Interactive Geosteering Simulator")
     if 'md' not in st.session_state:
         st.session_state.md = [0.0]
-        st.session_state.tvd = [5010.0] # نقطة الدخول (Entry Point)
-        st.session_state.dip = 1.5 # درجة ميلان الطبقة
+        st.session_state.tvd = [5010.0]
+        st.session_state.dip = 1.5
 
     col_inc, col_stand, col_drill, col_reset = st.columns(4)
     with col_inc:
@@ -223,14 +218,8 @@ with tab5:
     with col_drill:
         st.write("")
         if st.button("🛠️ Drill Next Stand"):
-            last_md = st.session_state.md[-1]
-            last_tvd = st.session_state.tvd[-1]
-            
-            new_md = last_md + step_length
-            # حساب التغير في العمق العمودي (TVD) بناءً على زاوية الميل
-            inc_rad = np.radians(inc)
-            new_tvd = last_tvd + step_length * np.cos(inc_rad)
-            
+            new_md = st.session_state.md[-1] + step_length
+            new_tvd = st.session_state.tvd[-1] + step_length * np.cos(np.radians(inc))
             st.session_state.md.append(new_md)
             st.session_state.tvd.append(new_tvd)
     with col_reset:
@@ -239,49 +228,80 @@ with tab5:
             st.session_state.md = [0.0]
             st.session_state.tvd = [5010.0]
 
-    # تجهيز مصفوفات الرسم
-    md_arr = np.array(st.session_state.md)
-    tvd_arr = np.array(st.session_state.tvd)
-
-    # حساب حدود الطبقة الجيولوجية (Geological Model)
+    md_arr, tvd_arr = np.array(st.session_state.md), np.array(st.session_state.tvd)
     max_md = max(1000, md_arr[-1] + 500)
     plot_md = np.linspace(0, max_md, 100)
     dip_rad = np.radians(st.session_state.dip)
     
-    # الطبقة المنتجة (Payzone) تبدأ عند 5000 قدم وسماكتها 20 قدم
     top_tvd = 5000.0 + plot_md * np.tan(dip_rad)
     bot_tvd = top_tvd + 20.0 
 
-    # رسم الجيولوجيا ومسار البئر
     fig4 = go.Figure()
-    # سقف المكمن (Top Sand)
-    fig4.add_trace(go.Scatter(x=plot_md, y=top_tvd, mode='lines', name='Top Sand (Shale Boundary)', line=dict(color='orange', width=2)))
-    # قاع المكمن (Base Sand) مع تعبئة اللون لتوضيح سمك الطبقة
+    fig4.add_trace(go.Scatter(x=plot_md, y=top_tvd, mode='lines', name='Top Sand', line=dict(color='orange', width=2)))
     fig4.add_trace(go.Scatter(x=plot_md, y=bot_tvd, mode='lines', name='Base Sand', fill='tonexty', fillcolor='rgba(255, 165, 0, 0.2)', line=dict(color='orange', width=2)))
-    # مسار البئر (Wellbore Trajectory)
-    fig4.add_trace(go.Scatter(x=md_arr, y=tvd_arr, mode='lines+markers', name='Well Trajectory', line=dict(color='#007acc', width=4), marker=dict(size=6, color='white')))
-    # موقع الحفارة الحالي (Bit Position)
-    fig4.add_trace(go.Scatter(x=[md_arr[-1]], y=[tvd_arr[-1]], mode='markers', name='Current Bit Position', marker=dict(color='red', size=14, symbol='star')))
+    fig4.add_trace(go.Scatter(x=md_arr, y=tvd_arr, mode='lines+markers', name='Trajectory', line=dict(color='#007acc', width=4)))
+    fig4.add_trace(go.Scatter(x=[md_arr[-1]], y=[tvd_arr[-1]], mode='markers', name='Bit Position', marker=dict(color='red', size=14, symbol='star')))
 
-    fig4.update_yaxes(autorange="reversed") # عكس محور الصادات لأن العمق يزيد للأسفل
-    fig4.update_layout(title="Real-time Geosteering Monitor", xaxis_title="Measured Depth (MD) - ft", yaxis_title="True Vertical Depth (TVD) - ft", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=500)
-    
+    fig4.update_yaxes(autorange="reversed")
+    fig4.update_layout(xaxis_title="MD (ft)", yaxis_title="TVD (ft)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e', height=500)
     st.plotly_chart(fig4, use_container_width=True)
 
-    # تقييم حالة التوجيه الجيولوجي (Status Check)
-    bit_tvd = tvd_arr[-1]
-    bit_md = md_arr[-1]
-    current_top = 5000.0 + bit_md * np.tan(dip_rad)
-    current_bot = current_top + 20.0
+# ================= TAB 6: RE QUICK CALCS =================
+with tab6:
+    st.markdown("#### 🧮 Reservoir Engineering Toolkit")
+    st.write("Quick analytical calculations for daily well and reservoir monitoring.")
+    
+    with st.expander("1️⃣ Darcy's Radial Flow (Inflow Performance)"):
+        st.write("Calculate theoretical liquid flow rate for a vertical well.")
+        c1, c2, c3, c4 = st.columns(4)
+        k = c1.number_input("Permeability (md)", value=50.0)
+        h = c2.number_input("Net Pay (ft)", value=30.0)
+        pr = c3.number_input("Reservoir Pres (psi)", value=2500.0)
+        pwf = c4.number_input("Bottomhole Pres (psi)", value=1500.0)
+        
+        c5, c6, c7, c8 = st.columns(4)
+        mu = c5.number_input("Viscosity (cp)", value=1.2)
+        bo = c6.number_input("Bo (rb/stb)", value=1.15)
+        re = c7.number_input("Drainage Radius (ft)", value=1490.0)
+        skin = c8.number_input("Skin Factor", value=2.0)
+        
+        if st.button("Calculate Flow Rate"):
+            rw = 0.328 # Typical wellbore radius (8.5 inch hole)
+            q_darcy = (7.08e-3 * k * h * (pr - pwf)) / (mu * bo * (np.log(re/rw) - 0.75 + skin))
+            st.success(f"**Theoretical Rate (Q):** {q_darcy:.1f} STB/D")
 
-    if bit_tvd < current_top:
-        st.error(f"🚨 ALERT: Bit exited the reservoir into the OVERLYING SHALE! (TVD: {bit_tvd:.1f} ft)")
-    elif bit_tvd > current_bot:
-        st.error(f"🚨 ALERT: Bit exited the reservoir into the UNDERLYING SHALE! (TVD: {bit_tvd:.1f} ft)")
-    else:
-        dist_to_top = bit_tvd - current_top
-        dist_to_bot = current_bot - bit_tvd
-        st.success(f"✅ SUCCESS: Bit is navigating inside the sweet spot! | Dist to Top: {dist_to_top:.1f} ft | Dist to Base: {dist_to_bot:.1f} ft")
+    with st.expander("2️⃣ Productivity Index (PI) & AOF"):
+        st.write("Calculate Well PI (J) and Absolute Open Flow (AOF).")
+        p1, p2, p3 = st.columns(3)
+        test_rate = p1.number_input("Test Rate (STB/D)", value=1200.0)
+        pr_pi = p2.number_input("Res. Pressure (psi)", value=2800.0)
+        pwf_pi = p3.number_input("FBHP (psi)", value=1800.0)
+        
+        if pr_pi > pwf_pi:
+            j_pi = test_rate / (pr_pi - pwf_pi)
+            aof = j_pi * pr_pi
+            st.info(f"**Productivity Index (PI):** {j_pi:.2f} STB/D/psi &nbsp;&nbsp;|&nbsp;&nbsp; **AOF:** {aof:.0f} STB/D")
+        else:
+            st.warning("Reservoir pressure must be greater than FBHP.")
+
+    with st.expander("3️⃣ Gas Initially In Place (GIIP)"):
+        st.write("Volumetric calculation for gas reservoirs.")
+        g1, g2, g3, g4, g5 = st.columns(5)
+        area_g = g1.number_input("Area (Acres)", key='g_a', value=640.0)
+        h_g = g2.number_input("Thickness (ft)", key='g_h', value=50.0)
+        poro_g = g3.number_input("Porosity (%)", key='g_p', value=15.0)
+        sw_g = g4.number_input("Sw (%)", key='g_s', value=20.0)
+        bgi = g5.number_input("Bgi (rcf/scf)", value=0.005)
+        
+        giip = 43560 * area_g * h_g * (poro_g/100) * (1 - sw_g/100) / bgi
+        st.success(f"**Calculated GIIP:** {giip / 1e9:.2f} BSCF (Billion Standard Cubic Feet)")
+
+    with st.expander("4️⃣ Oil Gravity Converter (API ↔ Specific Gravity)"):
+        a1, a2 = st.columns(2)
+        api_conv = a1.number_input("Oil API Gravity", value=35.0)
+        sg_conv = 141.5 / (131.5 + api_conv)
+        density_lb = sg_conv * 62.4
+        a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {density_lb:.1f} lb/ft³")
 
 # 6. Signature Pane
 st.markdown("<br><hr style='border-color: #333;'>", unsafe_allow_html=True)
