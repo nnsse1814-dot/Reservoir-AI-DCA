@@ -5,7 +5,7 @@ from scipy.optimize import curve_fit
 import plotly.graph_objects as go
 from PIL import Image
 
-# 1. إعدادات الصفحة (Petrel Style)
+# 1. Page Config (Petrel Style)
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""
@@ -48,3 +48,167 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
 tab1, tab2, tab3, tab4 = st.tabs(["📉 AI-DCA Forecast", "🎲 Probabilistic Volumetrics", "🧪 PVT Modeling", "〰️ RelPerm (ECLIPSE)"])
 
 def arps_equation(t, qi, b, di):
+    b = max(b, 0.001)
+    return qi / ((1 + b * di * t)**(1/b))
+
+# ================= TAB 1: AI-DCA =================
+with tab1:
+    if uploaded_file:
+        try:
+            df = pd.read_csv(uploaded_file) if uploaded_file.name.endswith('.csv') else pd.read_excel(uploaded_file)
+            
+            c1, c2, c3 = st.columns(3)
+            time_col = c1.selectbox("Time/Date Column", df.columns, index=0)
+            rate_col = c2.selectbox("Oil Rate Column (STB/D)", df.columns, index=1 if len(df.columns)>1 else 0)
+            plot_type = c3.selectbox("Y-Axis Scale", ["Logarithmic", "Linear"])
+            
+            if st.button("▶️ Run AI Optimization"):
+                q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
+                t_data_raw = np.arange(1, len(q_data_raw) + 1)
+                
+                valid_mask = q_data_raw > 0
+                q_valid = q_data_raw[valid_mask]
+                t_valid = t_data_raw[valid_mask]
+                
+                if len(q_valid) > 3:
+                    try:
+                        qi_guess = np.max(q_valid)
+                        bounds = ([qi_guess * 0.1, 0, 0.0001], [qi_guess * 2.0, 2.0, 1.0])
+                        
+                        popt, _ = curve_fit(arps_equation, t_valid, q_valid, bounds=bounds)
+                        qi_opt, b_opt, di_opt = popt
+                        
+                        t_forecast = np.arange(1, max(t_valid) + 120)
+                        q_forecast = arps_equation(t_forecast, qi_opt, b_opt, di_opt)
+                        
+                        eco_mask = q_forecast >= economic_limit
+                        t_eco = t_forecast[eco_mask]
+                        q_eco = q_forecast[eco_mask]
+                        eur_eco = np.trapz(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
+                        
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.markdown(f"<div class='metric-box'><b>qi:</b> {qi_opt:.0f} STB/D</div>", unsafe_allow_html=True)
+                        m2.markdown(f"<div class='metric-box'><b>b-factor:</b> {b_opt:.2f}</div>", unsafe_allow_html=True)
+                        m3.markdown(f"<div class='metric-box'><b>di:</b> {di_opt:.3f} /m</div>", unsafe_allow_html=True)
+                        m4.markdown(f"<div class='metric-box'><b>EUR:</b> {eur_eco/1000:.1f} MSTB</div>", unsafe_allow_html=True)
+                        
+                        fig = go.Figure()
+                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name='History', marker=dict(color='#888', size=6)))
+                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name='AI Forecast', line=dict(color='#007acc', width=3)))
+                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#ff5555", annotation_text="Economic Limit")
+                        
+                        yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
+                        fig.update_layout(title=f"Production Window: {well_name}", 
+                                          yaxis_type=yaxis_type, 
+                                          xaxis_title="Producing Months",
+                                          yaxis_title="Oil Rate (STB/D)",
+                                          template="plotly_dark", 
+                                          plot_bgcolor='#1e1e1e', 
+                                          paper_bgcolor='#1e1e1e')
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                    except RuntimeError:
+                        st.error("⚠️ فشل الذكاء الاصطناعي في إيجاد تطابق. تأكد من أن منحنى البئر يهبط بالفعل.")
+                    except Exception as e:
+                        st.error(f"⚠️ خطأ غير متوقع: {e}")
+                else:
+                    st.warning("⚠️ لا توجد قراءات إنتاج كافية لإتمام العملية.")
+        except Exception as e:
+            st.error(f"⚠️ حدث خطأ في قراءة ملف الإكسل. يرجى التأكد من عدم وجود خلايا مدمجة. التفاصيل: {e}")
+    else:
+        st.info("👈 Please upload well production data from the Input Tree to run the DCA.")
+
+# ================= TAB 2: Monte Carlo Volumetrics =================
+with tab2:
+    st.markdown("#### 🎲 Probabilistic OOIP Assessment (10,000 Iterations)")
+    
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        area_min = st.number_input("Min Area (Acres)", value=100.0)
+        area_ml = st.number_input("Most Likely Area", value=250.0)
+        area_max = st.number_input("Max Area (Acres)", value=400.0)
+    with c2:
+        thick_min = st.number_input("Min Thickness (ft)", value=30.0)
+        thick_ml = st.number_input("Most Likely Thick.", value=50.0)
+        thick_max = st.number_input("Max Thickness (ft)", value=80.0)
+    with c3:
+        poro_min = st.number_input("Min Porosity (%)", value=10.0)
+        poro_ml = st.number_input("Most Likely Poro.", value=15.0)
+        poro_max = st.number_input("Max Porosity (%)", value=20.0)
+    
+    if st.button("▶️ Run Monte Carlo Simulation"):
+        if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max):
+            N = 10000
+            area_dist = np.random.triangular(area_min, area_ml, area_max, N)
+            thick_dist = np.random.triangular(thick_min, thick_ml, thick_max, N)
+            poro_dist = np.random.triangular(poro_min/100, poro_ml/100, poro_max/100, N)
+            sw_dist = np.random.uniform(0.15, 0.35, N)
+            boi_dist = np.random.uniform(1.15, 1.25, N)
+            
+            ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
+            p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
+            
+            st.markdown("---")
+            m1, m2, m3 = st.columns(3)
+            m1.markdown(f"<div class='metric-box'><b>P90 (Proven):</b> {p90/1e6:.2f} MMSTB</div>", unsafe_allow_html=True)
+            m2.markdown(f"<div class='metric-box' style='border-left-color:#28a745;'><b>P50 (Probable):</b> {p50/1e6:.2f} MMSTB</div>", unsafe_allow_html=True)
+            m3.markdown(f"<div class='metric-box' style='border-left-color:#ffc107;'><b>P10 (Possible):</b> {p10/1e6:.2f} MMSTB</div>", unsafe_allow_html=True)
+            
+            fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#007acc')])
+            fig2.update_layout(title="OOIP Probability Distribution", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e')
+            st.plotly_chart(fig2, use_container_width=True)
+        else:
+            st.error("⚠️ يرجى التأكد من أن القيمة الدنيا (Min) أصغر من الأكثر احتمالاً (Most Likely) والأخيرة أصغر من القصوى (Max).")
+
+# ================= TAB 3: PVT Modeling =================
+with tab3:
+    st.markdown("#### 🧪 Fluid Property Engine (Standing Correlation)")
+    c1, c2, c3, c4 = st.columns(4)
+    api = c1.number_input("Oil API", value=35.0)
+    yg = c2.number_input("Gas Gravity", value=0.75)
+    temp = c3.number_input("Temp (°F)", value=180.0)
+    rs = c4.number_input("Solution GOR", value=500.0)
+    
+    a = 0.00091 * temp - 0.0125 * api
+    pb = 18.2 * (((rs / yg)**0.83) * (10**a) - 1.4)
+    bo = 0.9759 + 0.00012 * (rs * ((yg/ (141.5/(131.5+api)))**0.5) + 1.25 * temp)**1.2
+    
+    m1, m2 = st.columns(2)
+    m1.markdown(f"<div class='metric-box'><b>Bubble Point (Pb):</b> {pb:.0f} psi</div>", unsafe_allow_html=True)
+    m2.markdown(f"<div class='metric-box'><b>Formation Volume Factor (Bo):</b> {bo:.3f} rb/stb</div>", unsafe_allow_html=True)
+
+# ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
+with tab4:
+    st.markdown("#### 〰️ Corey Relative Permeability Generator (ECLIPSE Ready)")
+    c1, c2, c3, c4 = st.columns(4)
+    swc = c1.slider("Connate Water (Swc)", 0.05, 0.30, 0.20)
+    sor = c2.slider("Residual Oil (Sorw)", 0.10, 0.40, 0.25)
+    nw = c3.number_input("Water Exponent (nw)", 1.0, 4.0, 2.0)
+    no = c4.number_input("Oil Exponent (no)", 1.0, 4.0, 2.0)
+    
+    sw_array = np.linspace(swc, 1-sor, 20)
+    krw_array = 0.3 * ((sw_array - swc) / (1 - swc - sor))**nw
+    kro_array = 0.8 * ((1 - sw_array - sor) / (1 - swc - sor))**no
+    pc_array = np.zeros(20)
+    
+    fig3 = go.Figure()
+    fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, name='Krw (Water)', line=dict(color='#007acc', width=3)))
+    fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, name='Krow (Oil)', line=dict(color='#28a745', width=3)))
+    fig3.update_layout(title="Relative Permeability Curve", xaxis_title="Water Saturation (Sw)", yaxis_title="Relative Permeability (Kr)", template="plotly_dark", plot_bgcolor='#1e1e1e', paper_bgcolor='#1e1e1e')
+    st.plotly_chart(fig3, use_container_width=True)
+    
+    swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
+    st.markdown("**ECLIPSE SWOF Keyword Format**")
+    st.dataframe(swof_df.style.format("{:.4f}"))
+    
+# 6. Signature Pane
+st.markdown("<br><hr style='border-color: #333;'>", unsafe_allow_html=True)
+st.markdown(
+    """
+    <div style="text-align: center; color: #777777; padding: 10px; font-family: 'Segoe UI', sans-serif;">
+        <p>Architected & Developed by <b style="color: #007acc; font-size: 16px;">NASR MIFTAH BALASH</b><br>
+        <span style="font-size: 12px;">Reservoir Engineer | Sirte Oil Company</span></p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
