@@ -85,4 +85,70 @@ with tab1:
                         eco_mask = q_forecast >= economic_limit
                         t_eco = t_forecast[eco_mask]
                         q_eco = q_forecast[eco_mask]
-                        eur_eco = np.trapezoid(q_eco, t
+                        eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
+                        
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.markdown(f"<div class='metric-box'><b>qi:</b> {qi_opt:.0f} STB/D</div>", unsafe_allow_html=True)
+                        m2.markdown(f"<div class='metric-box'><b>b-factor:</b> {b_opt:.2f}</div>", unsafe_allow_html=True)
+                        m3.markdown(f"<div class='metric-box'><b>di:</b> {di_opt:.3f} /m</div>", unsafe_allow_html=True)
+                        m4.markdown(f"<div class='metric-box'><b>EUR:</b> {eur_eco/1000:.1f} MSTB</div>", unsafe_allow_html=True)
+                        
+                        fig = go.Figure()
+                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name='History', marker=dict(color='#888', size=6)))
+                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name='AI Forecast', line=dict(color='#007acc', width=3)))
+                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#ff5555", annotation_text="Economic Limit")
+                        
+                        yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
+                        fig.update_layout(title=f"Production Window: {well_name}", 
+                                          yaxis_type=yaxis_type, 
+                                          xaxis_title="Producing Months",
+                                          yaxis_title="Oil Rate (STB/D)",
+                                          template="plotly_dark", 
+                                          plot_bgcolor='#1e1e1e', 
+                                          paper_bgcolor='#1e1e1e')
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                    except RuntimeError:
+                        st.error("⚠️ فشل الذكاء الاصطناعي في إيجاد تطابق.")
+                    except Exception as e:
+                        st.error(f"⚠️ خطأ غير متوقع: {e}")
+                else:
+                    st.warning("⚠️ لا توجد قراءات إنتاج كافية لإتمام العملية.")
+        except Exception as e:
+            st.error(f"⚠️ حدث خطأ في قراءة ملف الإكسل.")
+    else:
+        st.info("👈 Please upload well production data from the Input Tree to run the DCA.")
+
+# ================= TAB 2: Monte Carlo Volumetrics =================
+with tab2:
+    st.markdown("#### 🎲 Probabilistic OOIP Assessment (10,000 Iterations)")
+    
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        area_min = st.number_input("Min Area (Acres)", value=100.0)
+        area_ml = st.number_input("Most Likely Area", value=250.0)
+        area_max = st.number_input("Max Area (Acres)", value=400.0)
+    with c2:
+        thick_min = st.number_input("Min Thickness (ft)", value=30.0)
+        thick_ml = st.number_input("Most Likely Thick.", value=50.0)
+        thick_max = st.number_input("Max Thickness (ft)", value=80.0)
+    with c3:
+        poro_min = st.number_input("Min Porosity (%)", value=10.0)
+        poro_ml = st.number_input("Most Likely Poro.", value=15.0)
+        poro_max = st.number_input("Max Porosity (%)", value=20.0)
+    
+    if st.button("▶️ Run Monte Carlo Simulation"):
+        if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max):
+            N = 10000
+            area_dist = np.random.triangular(area_min, area_ml, area_max, N)
+            thick_dist = np.random.triangular(thick_min, thick_ml, thick_max, N)
+            poro_dist = np.random.triangular(poro_min/100, poro_ml/100, poro_max/100, N)
+            sw_dist = np.random.uniform(0.15, 0.35, N)
+            boi_dist = np.random.uniform(1.15, 1.25, N)
+            
+            ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
+            p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
+            
+            st.markdown("---")
+            m1, m2, m3 = st.columns(3)
+            m1.markdown(f"<div class='metric-box'><b>P90 (Proven):</b> {p90/1e6:.2f} MMSTB</div>",
