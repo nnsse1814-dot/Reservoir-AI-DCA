@@ -228,17 +228,17 @@ with tab4:
 with tab5:
     st.markdown("#### 🎯 Advanced Geosteering Simulator (PeriScope Style)")
     
-    # إعدادات المكمن (Reservoir Boundaries)
     r1, r2, r3, r4 = st.columns(4)
     entry_tvd = r1.number_input("Entry TVD (ft)", value=5010.0, step=10.0)
     res_thick = r2.number_input("Payzone Thickness (ft)", value=25.0, step=1.0)
     dip_angle = r3.number_input("Formation Dip (deg)", value=1.5, step=0.1)
     sweet_spot = r4.number_input("Target Sweet Spot (ft from Top)", value=10.0, step=1.0)
 
-    if 'md' not in st.session_state or st.button("🔄 Initialize / Reset Wellpath"):
+    # التصحيح الفعال لتفادي خطأ KeyError و AttributeError
+    if 'md' not in st.session_state or 'inc' not in st.session_state or st.button("🔄 Initialize / Reset Wellpath"):
         st.session_state.md = [0.0]
         st.session_state.tvd = [entry_tvd]
-        st.session_state.inc = [90.0] # زاوية الدخول الافتراضية
+        st.session_state.inc = [90.0]
 
     st.markdown("---")
     c1, c2, c3, c4 = st.columns(4)
@@ -256,7 +256,6 @@ with tab5:
 
     md_arr, tvd_arr, inc_arr = np.array(st.session_state.md), np.array(st.session_state.tvd), np.array(st.session_state.inc)
     
-    # حساب المسافة للسقف والقاع (Distance to Boundary - DTB)
     current_md = md_arr[-1]
     current_tvd = tvd_arr[-1]
     current_top = entry_tvd + (current_md * np.tan(np.radians(dip_angle)))
@@ -264,19 +263,16 @@ with tab5:
     dtb_top = current_tvd - current_top
     dtb_base = current_base - current_tvd
     
-    # حساب Dogleg Severity (DLS)
     dls = 0.0
     if len(md_arr) > 1:
         dls = abs(inc_arr[-1] - inc_arr[-2]) / (md_arr[-1] - md_arr[-2]) * 100
 
-    # مؤشرات الحفر اللحظية
     m1, m2, m3, m4 = st.columns(4)
     m1.markdown(f"<div class='metric-box'><b>Current MD / TVD:</b> {current_md:.0f} / {current_tvd:.1f} ft</div>", unsafe_allow_html=True)
     m2.markdown(f"<div class='metric-box'><b>Dogleg (DLS):</b> {dls:.2f} °/100ft</div>", unsafe_allow_html=True)
     m3.markdown(f"<div class='metric-box' style='border-left-color:#ff9800;'><b>DTB Top:</b> {dtb_top:.1f} ft</div>", unsafe_allow_html=True)
     m4.markdown(f"<div class='metric-box' style='border-left-color:#ff9800;'><b>DTB Base:</b> {dtb_base:.1f} ft</div>", unsafe_allow_html=True)
 
-    # رسم الجيولوجيا ومسار البئر
     max_md = max(1000, current_md + 500)
     plot_md = np.linspace(0, max_md, 100)
     top_tvd_plot = entry_tvd + plot_md * np.tan(np.radians(dip_angle))
@@ -304,10 +300,9 @@ with tab6:
     st.markdown("#### 🧮 Advanced Reservoir Engineering Toolkit")
     
     with st.expander("1️⃣ Two-Phase IPR (Vogel's Equation)", expanded=True):
-        st.write("Generate Inflow Performance Relationship (IPR) for saturated oil wells.")
         v1, v2, v3, v4 = st.columns(4)
         pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0)
-        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0) # Assuming Pr = Pb for Vogel
+        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0)
         q_test = v3.number_input("Test Rate (STB/D)", value=1000.0)
         pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0)
         
@@ -326,10 +321,6 @@ with tab6:
                 st.error("Test Pwf must be less than Pr.")
 
     with st.expander("2️⃣ Gas Material Balance (P/Z Plot)"):
-        st.write("Calculate Original Gas In Place (OGIP) using P/Z decline.")
-        st.write("Enter historical Pressure and Cumulative Production (Gp) data:")
-        
-        # جدول إدخال تفاعلي
         pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
         edited_pz = st.data_editor(pz_df, num_rows="dynamic")
         
@@ -340,7 +331,6 @@ with tab6:
                 gp_arr = edited_pz["Gp (BSCF)"].values
                 pz_calc = p_arr / z_arr
                 
-                # مطابقة خطية (Linear Fit) لإيجاد تقاطع X (وهو OGIP)
                 slope, intercept = np.polyfit(gp_arr, pz_calc, 1)
                 ogip = -intercept / slope
                 
@@ -356,7 +346,6 @@ with tab6:
                 st.error("Please enter valid numerical data.")
 
     with st.expander("3️⃣ Horner Well Test Analysis (Build-up)"):
-        st.write("Estimate Permeability (k) and Skin (S) from semi-log Horner slope.")
         h1, h2, h3, h4 = st.columns(4)
         q_h = h1.number_input("Rate before shut-in (STB/D)", value=500.0)
         bo_h = h2.number_input("Bo (rb/stb) ", value=1.2)
@@ -370,10 +359,9 @@ with tab6:
         if st.button("Calculate Permeability & Skin"):
             k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope) * h_h)
             st.success(f"**Calculated Permeability (k):** {k_val:.1f} md")
-            st.info("Note: Skin calculation requires porosity, total compressibility, and wellbore radius to complete (coming in next update).")
+            st.info("Note: Skin calculation requires porosity, total compressibility, and wellbore radius to complete.")
 
     with st.expander("4️⃣ Fractional Flow Curve Predictor (Waterflood)"):
-        st.write("Predict water cut behavior based on viscosities.")
         f1, f2 = st.columns(2)
         mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5)
         mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8)
@@ -383,7 +371,6 @@ with tab6:
             krw_f = 0.3 * ((sw_f - 0.2) / (0.6))**2
             kro_f = 0.8 * ((0.8 - sw_f) / (0.6))**2
             
-            # معادلة التدفق الجزئي المبسطة (تجاهل الجاذبية والضغط الشعري)
             fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
             
             fig_fw = go.Figure()
