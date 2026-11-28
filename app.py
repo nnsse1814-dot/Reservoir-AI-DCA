@@ -29,25 +29,29 @@ st.markdown("""
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     
-    /* إخفاء علامة Streamlit السفلية فقط مع الحفاظ على القائمة العلوية */
     footer {visibility: hidden;}
     
-    /* تحسين شكل التبويبات */
-    .stTabs [data-baseweb="tab-list"] { gap: 10px; }
+    .stTabs [data-baseweb="tab-list"] { gap: 10px; border-bottom: 1px solid rgba(128,128,128,0.2); }
     .stTabs [data-baseweb="tab"] { border-radius: 8px 8px 0 0; padding: 12px 24px; font-weight: 600; transition: all 0.2s;}
     
-    /* أزرار احترافية متجاوبة */
     .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
     </style>
 """, unsafe_allow_html=True)
 
-# بطاقات شفافة تتأقلم مع الثيم (ليلي/نهاري)
 def metric_card(title, value, unit="", border_color="#007acc"):
     return f"""
     <div style="background-color: rgba(128, 128, 128, 0.1); border-radius: 10px; padding: 15px 20px; border-left: 5px solid {border_color}; margin-bottom: 15px;">
         <p style="font-size: 13px; margin: 0; text-transform: uppercase; font-weight: 600; opacity: 0.8;">{title}</p>
         <h3 style="font-size: 26px; margin: 5px 0 0 0; font-weight: 800;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.8;">{unit}</span></h3>
+    </div>
+    """
+    
+def top_metric_pvt(title, value, unit=""):
+    return f"""
+    <div style="text-align: left; padding: 10px;">
+        <p style="font-size: 14px; margin: 0; font-weight: 600; opacity: 0.7;">{title}</p>
+        <h3 style="font-size: 28px; margin: 0; font-weight: 800; color: #d29922;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.7; color: #c9d1d9;">{unit}</span></h3>
     </div>
     """
 
@@ -118,11 +122,21 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(f"<p style='color: #ff9800; font-weight: bold; text-align: center; background: rgba(255, 152, 0, 0.1); padding: 5px; border-radius: 5px;'>Cut-off: {economic_limit:.1f} STB/D</p>", unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Fluid", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Calculator", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
     return qi / ((1 + b * di * t)**(1/b))
+
+def format_plot_pvt(fig, title, y_title):
+    fig.update_layout(
+        title=title, xaxis_title="Pressure, psi", yaxis_title=y_title,
+        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', 
+        margin=dict(l=40, r=20, t=40, b=30), height=300,
+        xaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)'), 
+        yaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)')
+    )
+    return fig
 
 # ================= TAB 1: AI-DCA =================
 with tab1:
@@ -188,7 +202,7 @@ with tab1:
 
 # ================= TAB 2: Monte Carlo Volumetrics =================
 with tab2:
-    st.markdown(f"#### 📊 Probabilistic OOIP Assessment (10,000 Iterations) [{report_tag}]")
+    st.markdown(f"#### 📊 Probabilistic OOIP Assessment [{report_tag}]")
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Area (Acres)</p>", unsafe_allow_html=True)
@@ -246,51 +260,126 @@ with tab2:
         else:
             st.error("⚠️ Ensure Min <= Most Likely <= Max for all input variables.")
 
-# ================= TAB 3: PVT Modeling =================
+# ================= TAB 3: PVT CALCULATOR (Matching the Target UI) =================
 with tab3:
-    st.markdown(f"#### 🧪 Fluid Property Engine (Standing) [{report_tag}]")
+    st.markdown(f"#### 🧪 PVT Calculator [{report_tag}]")
+    st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Oil and gas properties against pressure, using Standing correlations. Change an input and every chart and table updates.</p>", unsafe_allow_html=True)
     
-    c1, c2, c3, c4 = st.columns(4)
-    api = c1.number_input("Oil API", value=35.0, step=1.0)
-    yg = c2.number_input("Gas Gravity", value=0.75, step=0.05)
-    temp = c3.number_input("Temp (°F)", value=180.0, step=5.0)
-    rsb = c4.number_input("Solution GOR (scf/stb)", value=500.0, step=50.0)
+    col_input, col_output = st.columns([1, 3])
     
-    a = 0.00091 * temp - 0.0125 * api
-    pb = 18.2 * (((rsb / yg)**0.83) * (10**a) - 1.4)
-    sg_o = 141.5 / (131.5 + api)
-    bob = 0.9759 + 0.00012 * (rsb * ((yg / sg_o)**0.5) + 1.25 * temp)**1.2
-    
-    st.markdown("<br>", unsafe_allow_html=True)
-    m1, m2 = st.columns(2)
-    m1.markdown(metric_card("Bubble Point (Pb)", f"{pb:.0f}", "psi", "#d29922"), unsafe_allow_html=True)
-    m2.markdown(metric_card("Formation Volume Factor (Bo) @ Pb", f"{bob:.3f}", "rb/stb", "#007acc"), unsafe_allow_html=True)
-
-    p_arr = np.linspace(15, pb + 1500, 100)
-    rs_arr, bo_arr = np.zeros_like(p_arr), np.zeros_like(p_arr)
-    co = 1.5e-5
-    for i, p in enumerate(p_arr):
-        if p <= pb:
-            rs_arr[i] = yg * (((p / 18.2) + 1.4) * (10**(-a)))**(1/0.83)
-            bo_arr[i] = 0.9759 + 0.00012 * (rs_arr[i] * ((yg / sg_o)**0.5) + 1.25 * temp)**1.2
-        else:
-            rs_arr[i] = rsb
-            bo_arr[i] = bob * np.exp(-co * (p - pb))
-            
-    col_plot1, col_plot2 = st.columns(2)
-    with col_plot1:
-        fig_rs = go.Figure()
-        fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines', line=dict(color='#d29922', width=4), name='Rs'))
-        fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-        fig_rs.update_layout(title=f"Solution GOR (Rs) - {report_tag}", xaxis_title="Pressure (psi)", yaxis_title="Rs (scf/stb)", height=400)
-        st.plotly_chart(fig_rs, use_container_width=True, theme="streamlit")
+    with col_input:
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-bottom: 5px;'>Reservoir</h5>", unsafe_allow_html=True)
+        p_res = st.number_input("Reservoir pressure (psi)", value=4200.0, step=100.0)
+        t_res = st.number_input("Reservoir temperature (°F)", value=250.0, step=10.0)
         
-    with col_plot2:
-        fig_bo = go.Figure()
-        fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines', line=dict(color='#3fb950', width=4), name='Bo'))
-        fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-        fig_bo.update_layout(title=f"Oil FVF (Bo) - {report_tag}", xaxis_title="Pressure (psi)", yaxis_title="Bo (rb/stb)", height=400)
-        st.plotly_chart(fig_bo, use_container_width=True, theme="streamlit")
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px; margin-bottom: 5px;'>Oil</h5>", unsafe_allow_html=True)
+        api = st.number_input("Oil gravity (°API)", value=32.0, step=1.0)
+        rsi = st.number_input("Initial GOR, Rsi (scf/STB)", value=412.0, step=10.0)
+        
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px; margin-bottom: 5px;'>Gas & Water</h5>", unsafe_allow_html=True)
+        yg = st.number_input("Gas gravity (air = 1)", value=0.85, step=0.01)
+        co2 = st.number_input("CO₂ (%)", value=2.0, step=0.1)
+        n2 = st.number_input("N₂ (%)", value=1.0, step=0.1)
+        h2s = st.number_input("H₂S (ppm)", value=8.0, step=1.0)
+        water_cut = st.number_input("Water cut (%)", value=0.0, step=1.0)
+    
+    with col_output:
+        # 1. Calculations
+        a = 0.00091 * t_res - 0.0125 * api
+        pb = 18.2 * (((rsi / yg)**0.83) * (10**a) - 1.4)
+        
+        sg_o = 141.5 / (131.5 + api)
+        bo_pb = 0.9759 + 0.00012 * (rsi * ((yg / sg_o)**0.5) + 1.25 * t_res)**1.2
+        
+        # Beggs-Robinson Viscosity (Simplified)
+        x_vis = (t_res ** -1.163) * np.exp(6.9824 - 0.04658 * api)
+        mu_od = (10 ** x_vis) - 1
+        A_vis = 10.715 * (rsi + 100) ** -0.515
+        B_vis = 5.44 * (rsi + 150) ** -0.338
+        mu_ob = A_vis * (mu_od ** B_vis)
+        
+        # Gas z-factor at reservoir pressure (Simplified Papay)
+        p_pr = p_res / (709.6 - 58.7*yg) # simplified pseudo-critical
+        t_pr = (t_res + 460) / (170.5 + 307.3*yg)
+        z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
+        
+        # 2. Top Metrics Display
+        st.markdown("<div style='background-color: rgba(128,128,128,0.05); border-radius: 8px; padding: 15px; margin-bottom: 20px; border: 1px solid rgba(128,128,128,0.2);'>", unsafe_allow_html=True)
+        t1, t2, t3, t4 = st.columns(4)
+        t1.markdown(top_metric_pvt("Bubble point, Pb (psi)", f"{pb:,.0f}"), unsafe_allow_html=True)
+        t2.markdown(top_metric_pvt("Bo at Pb (bbl/STB)", f"{bo_pb:.3f}"), unsafe_allow_html=True)
+        t3.markdown(top_metric_pvt("Oil viscosity at Pb (cP)", f"{mu_ob:.4f}"), unsafe_allow_html=True)
+        t4.markdown(top_metric_pvt("z at reservoir pressure", f"{abs(z_res):.4f}"), unsafe_allow_html=True)
+        st.markdown("</div>", unsafe_allow_html=True)
+        
+        # 3. Generating Arrays for Plots
+        p_arr = np.linspace(15, max(p_res, pb + 500), 25)
+        rs_arr, bo_arr, mu_arr, z_arr, bg_arr = [], [], [], [], []
+        co = 1.5e-5
+        
+        for p in p_arr:
+            # Below bubble point
+            if p <= pb:
+                rs_calc = yg * (((p / 18.2) + 1.4) * (10**(-a)))**(1/0.83)
+                bo_calc = 0.9759 + 0.00012 * (rs_calc * ((yg / sg_o)**0.5) + 1.25 * t_res)**1.2
+                mu_calc = A_vis * (mu_od ** B_vis) # simplified approximation for below pb
+            # Above bubble point
+            else:
+                rs_calc = rsi
+                bo_calc = bo_pb * np.exp(-co * (p - pb))
+                mu_calc = mu_ob * (p/pb)**(1.118*(rs_calc)**0.028) # simplified approximation
+            
+            # Gas properties
+            p_pr = p / (709.6 - 58.7*yg)
+            z_calc = abs(1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr)))
+            bg_calc = 0.02827 * z_calc * (t_res + 460) / p
+            
+            rs_arr.append(rs_calc)
+            bo_arr.append(bo_calc)
+            mu_arr.append(mu_calc)
+            z_arr.append(z_calc)
+            bg_arr.append(bg_calc)
+            
+        # 4. Interactive Charts Section
+        st.markdown("<h4 style='color: #c9d1d9;'>Oil properties</h4>", unsafe_allow_html=True)
+        c_oil1, c_oil2 = st.columns(2)
+        with c_oil1:
+            fig_rs = go.Figure()
+            fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines+markers', line=dict(color='#d2691e', width=3), name='Rs'))
+            fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_rs, "Solution gas-oil ratio, Rs (scf/STB)", ""), use_container_width=True, theme="streamlit")
+        with c_oil2:
+            fig_bo = go.Figure()
+            fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#b87333', width=3), name='Bo'))
+            fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""), use_container_width=True, theme="streamlit")
+            
+        st.markdown("<h4 style='color: #c9d1d9; margin-top: 10px;'>Gas properties</h4>", unsafe_allow_html=True)
+        c_gas1, c_gas2 = st.columns(2)
+        with c_gas1:
+            fig_z = go.Figure()
+            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#007acc', width=3), name='z'))
+            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_z, "Gas z-factor", ""), use_container_width=True, theme="streamlit")
+        with c_gas2:
+            fig_bg = go.Figure()
+            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#005f9e', width=3), name='Bg'))
+            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""), use_container_width=True, theme="streamlit")
+
+        # 5. Results Table
+        st.markdown("<h4 style='color: #c9d1d9; margin-top: 15px;'>Results table</h4>", unsafe_allow_html=True)
+        df_results = pd.DataFrame({
+            "Pressure (psi)": np.round(p_arr, 1),
+            "z-factor": np.round(z_arr, 4),
+            "Bg (rcf/scf)": np.round(bg_arr, 5),
+            "Rs (scf/STB)": np.round(rs_arr, 0),
+            "Bo (bbl/STB)": np.round(bo_arr, 3),
+            "Oil visc. (cP)": np.round(mu_arr, 4)
+        })
+        # ترتيب عكسي للضغط (من الأعلى للأسفل كما في الصورة)
+        df_results = df_results.sort_values(by="Pressure (psi)", ascending=False).reset_index(drop=True)
+        st.dataframe(df_results, use_container_width=True, height=250)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
