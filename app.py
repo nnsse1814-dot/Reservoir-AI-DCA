@@ -36,6 +36,10 @@ st.markdown("""
     
     .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
+    
+    /* Custom Download Button for PVT */
+    .download-btn { background: #0f4c3a; color: white !important; padding: 8px 15px; border-radius: 5px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block; margin-top: 10px; margin-bottom: 15px; transition: background 0.3s;}
+    .download-btn:hover { background: #0a3528; }
     </style>
 """, unsafe_allow_html=True)
 
@@ -49,9 +53,9 @@ def metric_card(title, value, unit="", border_color="#007acc"):
     
 def top_metric_pvt(title, value, unit=""):
     return f"""
-    <div style="text-align: left; padding: 10px;">
+    <div style="text-align: left; padding: 10px 0;">
         <p style="font-size: 14px; margin: 0; font-weight: 600; opacity: 0.7;">{title}</p>
-        <h3 style="font-size: 28px; margin: 0; font-weight: 800; color: #d29922;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.7; color: #c9d1d9;">{unit}</span></h3>
+        <h3 style="font-size: 28px; margin: 5px 0 0 0; font-weight: 800; color: #d29922;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.7; color: #c9d1d9;">{unit}</span></h3>
     </div>
     """
 
@@ -291,20 +295,18 @@ with tab3:
         sg_o = 141.5 / (131.5 + api)
         bo_pb = 0.9759 + 0.00012 * (rsi * ((yg / sg_o)**0.5) + 1.25 * t_res)**1.2
         
-        # Beggs-Robinson Viscosity (Simplified)
         x_vis = (t_res ** -1.163) * np.exp(6.9824 - 0.04658 * api)
         mu_od = (10 ** x_vis) - 1
         A_vis = 10.715 * (rsi + 100) ** -0.515
         B_vis = 5.44 * (rsi + 150) ** -0.338
         mu_ob = A_vis * (mu_od ** B_vis)
         
-        # Gas z-factor at reservoir pressure (Simplified Papay)
-        p_pr = p_res / (709.6 - 58.7*yg) # simplified pseudo-critical
+        p_pr = p_res / (709.6 - 58.7*yg)
         t_pr = (t_res + 460) / (170.5 + 307.3*yg)
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
-        # 2. Top Metrics Display
-        st.markdown("<div style='background-color: rgba(128,128,128,0.05); border-radius: 8px; padding: 15px; margin-bottom: 20px; border: 1px solid rgba(128,128,128,0.2);'>", unsafe_allow_html=True)
+        # 2. Top Metrics Display - FIXED GRAY BOX
+        st.markdown("<div style='display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px;'>", unsafe_allow_html=True)
         t1, t2, t3, t4 = st.columns(4)
         t1.markdown(top_metric_pvt("Bubble point, Pb (psi)", f"{pb:,.0f}"), unsafe_allow_html=True)
         t2.markdown(top_metric_pvt("Bo at Pb (bbl/STB)", f"{bo_pb:.3f}"), unsafe_allow_html=True)
@@ -318,18 +320,15 @@ with tab3:
         co = 1.5e-5
         
         for p in p_arr:
-            # Below bubble point
             if p <= pb:
                 rs_calc = yg * (((p / 18.2) + 1.4) * (10**(-a)))**(1/0.83)
                 bo_calc = 0.9759 + 0.00012 * (rs_calc * ((yg / sg_o)**0.5) + 1.25 * t_res)**1.2
-                mu_calc = A_vis * (mu_od ** B_vis) # simplified approximation for below pb
-            # Above bubble point
+                mu_calc = A_vis * (mu_od ** B_vis) 
             else:
                 rs_calc = rsi
                 bo_calc = bo_pb * np.exp(-co * (p - pb))
-                mu_calc = mu_ob * (p/pb)**(1.118*(rs_calc)**0.028) # simplified approximation
+                mu_calc = mu_ob * (p/pb)**(1.118*(rs_calc)**0.028) 
             
-            # Gas properties
             p_pr = p / (709.6 - 58.7*yg)
             z_calc = abs(1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr)))
             bg_calc = 0.02827 * z_calc * (t_res + 460) / p
@@ -367,7 +366,7 @@ with tab3:
             fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
             st.plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""), use_container_width=True, theme="streamlit")
 
-        # 5. Results Table
+        # 5. Results Table & Download Button
         st.markdown("<h4 style='color: #c9d1d9; margin-top: 15px;'>Results table</h4>", unsafe_allow_html=True)
         df_results = pd.DataFrame({
             "Pressure (psi)": np.round(p_arr, 1),
@@ -377,8 +376,18 @@ with tab3:
             "Bo (bbl/STB)": np.round(bo_arr, 3),
             "Oil visc. (cP)": np.round(mu_arr, 4)
         })
-        # ترتيب عكسي للضغط (من الأعلى للأسفل كما في الصورة)
         df_results = df_results.sort_values(by="Pressure (psi)", ascending=False).reset_index(drop=True)
+        
+        # Download Button CSV
+        csv_data = df_results.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="Download CSV",
+            data=csv_data,
+            file_name=f"PVT_Export_{field_name}_{well_name}.csv" if field_name else "PVT_Export.csv",
+            mime="text/csv",
+            help="Download the PVT table for reservoir simulation (e.g. ECLIPSE)"
+        )
+        
         st.dataframe(df_results, use_container_width=True, height=250)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
