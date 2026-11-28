@@ -39,18 +39,15 @@ def metric_card(title, value, unit="", border_color="#007acc"):
 # ================= 2. SMART OFM DATA READER =================
 def smart_read_ofm(uploaded_file):
     try:
-        # قراءة أولية للملف
         if uploaded_file.name.endswith('.csv'):
             df = pd.read_csv(uploaded_file)
         else:
             df = pd.read_excel(uploaded_file)
             
-        # تنظيف الصفوف والأعمدة الفارغة بالكامل
         df.dropna(how='all', inplace=True)
         df.dropna(how='all', axis=1, inplace=True)
         df.reset_index(drop=True, inplace=True)
         
-        # محرك بحث ذكي عن الـ Header الحقيقي (يتجاوز ديباجة OFM)
         header_idx = -1
         for i in range(min(15, len(df))):
             row_vals = [str(val).lower() for val in df.iloc[i].values]
@@ -63,7 +60,6 @@ def smart_read_ofm(uploaded_file):
             df = df.iloc[header_idx+1:]
             df.reset_index(drop=True, inplace=True)
             
-        # إزالة أسماء الأعمدة الفارغة (NaN)
         df = df.loc[:, df.columns.notna()]
         return df
     except Exception as e:
@@ -110,7 +106,6 @@ with tab1:
         df = smart_read_ofm(uploaded_file)
         if df is not None and not df.empty:
             
-            # التعرف التلقائي الذكي على الأعمدة
             time_idx, rate_idx = 0, min(1, len(df.columns)-1)
             for i, col in enumerate(df.columns):
                 c_str = str(col).lower()
@@ -462,9 +457,12 @@ with tab6:
 st.markdown("<br><br>", unsafe_allow_html=True)
 st.markdown(
     """
-    <div style="text-align: center; color: #8b949e; padding: 20px; font-size: 13px; border-top: 1px solid #30363d;">
-        <p>Architected & Developed by <b style="color: #58a6ff; font-size: 14px;">NASR MIFTAH BALASH</b><br>
-        Reservoir Engineer | Sirte Oil Company</p>
+    <div style="text-align: center; padding: 25px; border-top: 1px solid #30363d; margin-top: 40px;">
+        <p style="margin-bottom: 10px; font-weight: 800; color: #f0f6fc; letter-spacing: 1px;">⚡ POWERED BY ADVANCED RESERVOIR ANALYTICS</p>
+        <p style="color: #8b949e; font-size: 14px;">
+            Architected & Developed by <b style="color: #58a6ff;">NASR MIFTAH BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b><br>
+            Reservoir Engineers | Sirte Oil Company
+        </p>
     </div>
     """,
     unsafe_allow_html=True
