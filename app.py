@@ -5,25 +5,31 @@ from scipy.optimize import curve_fit
 import plotly.graph_objects as go
 from PIL import Image
 import io
+import base64
 
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
+# CSS ذكي يتأقلم مع الوضع الليلي والنهاري الخاص بـ Streamlit
 st.markdown("""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     
+    /* إخفاء علامة Streamlit السفلية فقط مع الحفاظ على القائمة العلوية */
     footer {visibility: hidden;}
     
+    /* تحسين شكل التبويبات */
     .stTabs [data-baseweb="tab-list"] { gap: 10px; }
     .stTabs [data-baseweb="tab"] { border-radius: 8px 8px 0 0; padding: 12px 24px; font-weight: 600; transition: all 0.2s;}
     
+    /* أزرار احترافية متجاوبة */
     .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
     </style>
 """, unsafe_allow_html=True)
 
+# بطاقات شفافة تتأقلم مع الثيم (ليلي/نهاري)
 def metric_card(title, value, unit="", border_color="#007acc"):
     return f"""
     <div style="background-color: rgba(128, 128, 128, 0.1); border-radius: 10px; padding: 15px 20px; border-left: 5px solid {border_color}; margin-bottom: 15px;">
@@ -168,8 +174,6 @@ with tab1:
 # ================= TAB 2: Monte Carlo Volumetrics =================
 with tab2:
     st.markdown(f"#### 📊 Probabilistic OOIP Assessment (10,000 Iterations) [{report_tag}]")
-    
-    # الصف الأول للمتغيرات الثلاثة (Area, Thickness, Porosity)
     c1, c2, c3 = st.columns(3)
     with c1:
         st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Area (Acres)</p>", unsafe_allow_html=True)
@@ -188,8 +192,6 @@ with tab2:
         poro_max = st.number_input("Max", value=20.0, key="p_max")
         
     st.markdown("<br>", unsafe_allow_html=True)
-    
-    # الصف الثاني للمتغيرين المتبقيين (Water Saturation, Boi)
     c4, c5, c6 = st.columns(3)
     with c4:
         st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Water Saturation, Sw (%)</p>", unsafe_allow_html=True)
@@ -197,18 +199,15 @@ with tab2:
         sw_ml = st.number_input("Most Likely", value=20.0, key="sw_ml")
         sw_max = st.number_input("Max", value=25.0, key="sw_max")
     with c5:
-        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Formation Volume Factor, Boi (rb/stb)</p>", unsafe_allow_html=True)
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Formation Volume Factor, Boi</p>", unsafe_allow_html=True)
         boi_min = st.number_input("Min", value=1.15, key="b_min")
         boi_ml = st.number_input("Most Likely", value=1.20, key="b_ml")
         boi_max = st.number_input("Max", value=1.25, key="b_max")
     with c6:
-        # مساحة فارغة للتنسيق الأنيق
         st.empty()
     
     st.markdown("<br>", unsafe_allow_html=True)
-    
     if st.button("📊 Run Monte Carlo Simulation"):
-        # التحقق من صحة الإدخالات لجميع المتغيرات
         if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
             area_dist = np.random.triangular(area_min, area_ml, area_max, N)
@@ -217,7 +216,6 @@ with tab2:
             sw_dist = np.random.triangular(sw_min/100, sw_ml/100, sw_max/100, N)
             boi_dist = np.random.triangular(boi_min, boi_ml, boi_max, N)
             
-            # حساب OOIP لكل تكرار
             ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
             p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
             
@@ -535,17 +533,29 @@ with tab6:
         sg_conv = 141.5 / (131.5 + api_conv)
         a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {sg_conv * 62.4:.1f} lb/ft³")
 
-# ================= FOOTER =================
+# ================= FOOTER (BASE64 LOGO INJECTION) =================
+# دالة ذكية لتحويل اللوجو (logo.png) لـ Base64 لكي يظهر بجانب النص بدون مشاكل في HTML
+def get_base64_image(image_path):
+    try:
+        with open(image_path, "rb") as img_file:
+            return base64.b64encode(img_file.read()).decode()
+    except Exception:
+        return ""
+
+logo_b64 = get_base64_image("logo.png")
+# إذا وجد اللوجو سيقوم بعرضه، وإذا لم يجده سيضع رمز 🛢️ احتياطياً
+logo_html = f'<img src="data:image/png;base64,{logo_b64}" width="18" style="vertical-align: middle; margin-right: 6px;">' if logo_b64 else "🛢️"
+
 st.markdown("<br><br>", unsafe_allow_html=True)
 st.markdown(
-    """
+    f"""
     <div style="text-align: center; padding: 25px; border-top: 1px solid rgba(128,128,128,0.2); margin-top: 40px;">
         <p style="margin-bottom: 10px; font-weight: 800; letter-spacing: 1px; opacity: 0.9;">
             ⚡ POWERED BY <b style="color: #58a6ff;">NASR BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b>
         </p>
-        <p style="font-size: 14px; opacity: 0.7; margin: 0;">
-            Reservoir Engineers | Sirte Oil Company
-        </p>
+        <div style="font-size: 14px; opacity: 0.8; margin: 0; display: flex; align-items: center; justify-content: center;">
+            Reservoir Engineers &nbsp;|&nbsp; {logo_html} <span style="font-weight: 600;">Sirte Oil Company</span>
+        </div>
     </div>
     """,
     unsafe_allow_html=True
