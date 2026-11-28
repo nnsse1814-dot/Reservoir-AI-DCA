@@ -554,7 +554,11 @@ st.markdown(
     f"""
     <div style="text-align: center; padding: 25px; border-top: 1px solid rgba(128,128,128,0.2); margin-top: 40px;">
         <p style="margin-bottom: 10px; font-weight: 800; letter-spacing: 1px; opacity: 0.9;">
-            ⚡ POWERED BY <b style="color: #58a6ff;">NASR BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b>
+            ⚡ POWERED BY <b style="color: #58a6ff;">NASR BALASH</b>
+        </p>
+        <p style="font-size: 14px; opacity: 0.8; margin-bottom: 10px;">
+            Architected & Developed by <b style="color: #c9d1d9;">NASR BALASH</b><br>
+            Engineering Equations Reviewed by <b style="color: #c9d1d9;">MOHSEN ALI</b>
         </p>
         <div style="font-size: 14px; opacity: 0.8; margin: 0; display: flex; align-items: center; justify-content: center;">
             Reservoir Engineers &nbsp;|&nbsp; {footer_logo_html} <span style="font-weight: 600;">Sirte Oil Company</span>
