@@ -105,7 +105,6 @@ with tab1:
     if uploaded_file:
         df = smart_read_ofm(uploaded_file)
         if df is not None and not df.empty:
-            
             time_idx, rate_idx = 0, min(1, len(df.columns)-1)
             for i, col in enumerate(df.columns):
                 c_str = str(col).lower()
@@ -118,7 +117,6 @@ with tab1:
             plot_type = c3.selectbox("Y-Axis Scale", ["Logarithmic", "Linear"])
             
             st.markdown("<br>", unsafe_allow_html=True)
-            
             if st.button("🚀 Run AI History Matching & Forecast"):
                 q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
                 t_data_raw = np.arange(1, len(q_data_raw) + 1)
@@ -154,12 +152,7 @@ with tab1:
                         
                         yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
                         well_title = well_name if well_name else "Selected Well"
-                        fig.update_layout(
-                            title=f"Production Window: {well_title}", yaxis_type=yaxis_type, 
-                            xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", 
-                            paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                            font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d')
-                        )
+                        fig.update_layout(title=f"Production Window: {well_title}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
                         st.plotly_chart(fig, use_container_width=True)
                     except RuntimeError:
                         st.error("⚠️ AI Failed to converge. Data may not follow Arps trend.")
@@ -209,11 +202,7 @@ with tab2:
             m3.markdown(metric_card("P10 (Possible)", f"{p10/1e6:.2f}", "MMSTB", "#58a6ff"), unsafe_allow_html=True)
             
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#3fb950', opacity=0.8)])
-            fig2.update_layout(
-                title="OOIP Probability Distribution", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency",
-                paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'),
-                xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d')
-            )
+            fig2.update_layout(title="OOIP Probability Distribution", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
             st.plotly_chart(fig2, use_container_width=True)
         else:
             st.error("⚠️ Ensure Min <= Most Likely <= Max for all properties.")
@@ -221,7 +210,6 @@ with tab2:
 # ================= TAB 3: PVT Modeling =================
 with tab3:
     st.markdown("#### 🧪 Fluid Property Engine (Standing Correlation)")
-    
     c1, c2, c3, c4 = st.columns(4)
     api = c1.number_input("Oil API", value=35.0, step=1.0)
     yg = c2.number_input("Gas Gravity", value=0.75, step=0.05)
@@ -241,7 +229,6 @@ with tab3:
     p_arr = np.linspace(15, pb + 1500, 100)
     rs_arr, bo_arr = np.zeros_like(p_arr), np.zeros_like(p_arr)
     co = 1.5e-5
-    
     for i, p in enumerate(p_arr):
         if p <= pb:
             rs_arr[i] = yg * (((p / 18.2) + 1.4) * (10**(-a)))**(1/0.83)
@@ -251,23 +238,19 @@ with tab3:
             bo_arr[i] = bob * np.exp(-co * (p - pb))
             
     col_plot1, col_plot2 = st.columns(2)
-    def format_plot(fig):
-        fig.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
-        return fig
-        
     with col_plot1:
         fig_rs = go.Figure()
         fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines', line=dict(color='#d29922', width=4), name='Rs'))
         fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-        fig_rs.update_layout(title="Solution GOR (Rs)", xaxis_title="Pressure (psi)", yaxis_title="Rs (scf/stb)", height=400)
-        st.plotly_chart(format_plot(fig_rs), use_container_width=True)
+        fig_rs.update_layout(title="Solution GOR (Rs)", xaxis_title="Pressure (psi)", yaxis_title="Rs (scf/stb)", height=400, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
+        st.plotly_chart(fig_rs, use_container_width=True)
         
     with col_plot2:
         fig_bo = go.Figure()
         fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines', line=dict(color='#3fb950', width=4), name='Bo'))
         fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-        fig_bo.update_layout(title="Oil FVF (Bo)", xaxis_title="Pressure (psi)", yaxis_title="Bo (rb/stb)", height=400)
-        st.plotly_chart(format_plot(fig_bo), use_container_width=True)
+        fig_bo.update_layout(title="Oil FVF (Bo)", xaxis_title="Pressure (psi)", yaxis_title="Bo (rb/stb)", height=400, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
+        st.plotly_chart(fig_bo, use_container_width=True)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
@@ -289,16 +272,12 @@ with tab4:
             fig3 = go.Figure()
             fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name='Krw (Water)', line=dict(color='#58a6ff', width=4)))
             fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name='Krow (Oil)', line=dict(color='#3fb950', width=4)))
-            fig3.update_layout(
-                title="Relative Permeability Curves", xaxis_title="Sw", yaxis_title="Kr", 
-                xaxis=dict(range=[0, 1], gridcolor='#30363d'), yaxis=dict(range=[0, 1], gridcolor='#30363d'), 
-                paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), height=450
-            )
+            fig3.update_layout(title="Relative Permeability Curves", xaxis_title="Sw", yaxis_title="Kr", xaxis=dict(range=[0, 1], gridcolor='#30363d'), yaxis=dict(range=[0, 1], gridcolor='#30363d'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), height=450)
             st.plotly_chart(fig3, use_container_width=True)
             
         with col_data:
             swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
-            st.markdown("<p style='color:#8b949e; font-weight:bold;'>ECLIPSE SWOF KEYWORD DATA</p>", unsafe_allow_html=True)
+            st.markdown("<p style='color:#8b949e; font-weight:bold;'>ECLIPSE SWOF FORMAT</p>", unsafe_allow_html=True)
             st.dataframe(swof_df.style.format("{:.4f}"), height=400, use_container_width=True)
     else:
         st.error("⚠️ Invalid saturations! (Swc + Sorw) must be less than 1.0.")
@@ -332,13 +311,10 @@ with tab5:
             st.session_state.inc.append(target_inc)
 
     md_arr, tvd_arr, inc_arr = np.array(st.session_state.md), np.array(st.session_state.tvd), np.array(st.session_state.inc)
-    
-    current_md = md_arr[-1]
-    current_tvd = tvd_arr[-1]
+    current_md, current_tvd = md_arr[-1], tvd_arr[-1]
     current_top = entry_tvd + (current_md * np.tan(np.radians(dip_angle)))
     current_base = current_top + res_thick
-    dtb_top = current_tvd - current_top
-    dtb_base = current_base - current_tvd
+    dtb_top, dtb_base = current_tvd - current_top, current_base - current_tvd
     
     dls = 0.0
     if len(md_arr) > 1:
@@ -372,16 +348,16 @@ with tab5:
     elif dtb_base < 0:
         st.error("🚨 ALERT: Drill bit exited into the UNDERLYING SHALE!")
 
-# ================= TAB 6: ADVANCED RE TOOLKIT =================
+# ================= TAB 6: 11-TOOLKIT =================
 with tab6:
-    st.markdown("#### 🧮 Comprehensive Reservoir Engineering Toolkit")
+    st.markdown("#### 🧮 Comprehensive Reservoir Engineering Toolkit (11 Tools)")
     
     with st.expander("1️⃣ Two-Phase IPR (Vogel's Equation)"):
         v1, v2, v3, v4 = st.columns(4)
-        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0, key='vog_pr')
-        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0, key='vog_pb')
-        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0, key='vog_q')
-        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0, key='vog_pwf')
+        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0, key='v_pr')
+        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0, key='v_pb')
+        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0, key='v_q')
+        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0, key='v_pwf')
         if st.button("Generate IPR Curve", key='btn_vogel'):
             if pwf_test < pr_v:
                 qmax = q_test / (1 - 0.2*(pwf_test/pr_v) - 0.8*(pwf_test/pr_v)**2)
@@ -398,7 +374,7 @@ with tab6:
         kh_j = j1.number_input("Horizontal Perm (md)", value=50.0, key='j_kh')
         kv_j = j2.number_input("Vertical Perm (md)", value=5.0, key='j_kv')
         h_j = j3.number_input("Reservoir Height (ft)", value=40.0, key='j_h')
-        L_j = j4.number_input("Horizontal Length (ft)", value=2000.0, key='j_L')
+        L_j = j4.number_input("Horizontal Length (ft)", value=2000.0, key='j_l')
         j5, j6, j7, j8 = st.columns(4)
         re_j = j5.number_input("Drainage Radius (ft)", value=1500.0, key='j_re')
         rw_j = j6.number_input("Wellbore Radius (ft)", value=0.328, key='j_rw')
@@ -436,7 +412,17 @@ with tab6:
             fig_nodal.update_layout(title="Nodal Analysis", xaxis_title="Rate (STB/D)", yaxis_title="Pressure (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'), yaxis_range=[0, pr_n+500])
             st.plotly_chart(fig_nodal, use_container_width=True)
 
-    with st.expander("4️⃣ Gas Material Balance (P/Z Plot)"):
+    with st.expander("4️⃣ Water Coning Critical Rate (Schols)"):
+        w1, w2, w3, w4 = st.columns(4)
+        kh_w = w1.number_input("Permeability (md)", value=50.0, key='c_kh')
+        h_w = w2.number_input("Oil Thickness (ft)", value=50.0, key='c_h')
+        hp_w = w3.number_input("Perf Interval (ft)", value=20.0, key='c_hp')
+        sg_w = w4.number_input("Density Diff g/cc", value=0.25, key='c_sg')
+        if st.button("Calculate Critical Rate", key='btn_cone'):
+            Qc = (0.00708 * kh_w * (sg_w * 0.433) * (h_w**2 - hp_w**2)) / (1.2 * 1.15 * np.log(1000.0 / 0.328))
+            st.error(f"🚨 **Critical Oil Rate (Qc):** {Qc:.0f} STB/D")
+
+    with st.expander("5️⃣ Gas Material Balance (P/Z Plot)"):
         pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
         edited_pz = st.data_editor(pz_df, num_rows="dynamic", key='pz_data')
         if st.button("Calculate OGIP", key='btn_pz'):
@@ -452,6 +438,75 @@ with tab6:
                 st.plotly_chart(fig_pz, use_container_width=True)
             except:
                 st.error("Invalid data.")
+
+    with st.expander("6️⃣ Horner Well Test Analysis (Build-up)"):
+        h1, h2, h3, h4 = st.columns(4)
+        q_h = h1.number_input("Rate (STB/D)", value=500.0, key='h_q')
+        bo_h = h2.number_input("Bo", value=1.2, key='h_bo')
+        mu_h = h3.number_input("Viscosity (cp)", value=1.5, key='h_mu')
+        h_h = h4.number_input("Net Pay (ft)", value=40.0, key='h_h')
+        s1, s2 = st.columns(2)
+        slope = s1.number_input("Horner Slope m (psi/cycle)", value=50.0, key='h_m')
+        p1hr = s2.number_input("P at 1 hr (psi)", value=2500.0, key='h_p1')
+        if st.button("Calculate Permeability", key='btn_horner'):
+            k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope) * h_h)
+            st.success(f"**Calculated Permeability (k):** {k_val:.1f} md")
+
+    with st.expander("7️⃣ Fractional Flow Curve (Waterflood)"):
+        f1, f2 = st.columns(2)
+        mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5, key='f_muo')
+        mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8, key='f_muw')
+        if st.button("Plot Fractional Flow", key='btn_fw'):
+            sw_f = np.linspace(0.2, 0.8, 50)
+            krw_f = 0.3 * ((sw_f - 0.2) / 0.6)**2
+            kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
+            fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
+            fig_fw = go.Figure()
+            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name='Fractional Flow', line=dict(color='#58a6ff', width=4)))
+            fig_fw.update_layout(title="Water Fractional Flow", xaxis_title="Sw", yaxis_title="Water Cut (fw)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
+            st.plotly_chart(fig_fw, use_container_width=True)
+
+    with st.expander("8️⃣ Darcy's Radial Flow (Inflow Performance)"):
+        d1, d2, d3, d4 = st.columns(4)
+        k_d = d1.number_input("Permeability (md)", value=50.0, key='d_k')
+        h_d = d2.number_input("Net Pay (ft)", value=30.0, key='d_h')
+        pr_d = d3.number_input("Reservoir Pres (psi)", value=2500.0, key='d_pr')
+        pwf_d = d4.number_input("Bottomhole Pres (psi)", value=1500.0, key='d_pwf')
+        d5, d6, d7, d8 = st.columns(4)
+        mu_d = d5.number_input("Viscosity (cp)", value=1.2, key='d_mu')
+        bo_d = d6.number_input("Bo (rb/stb)", value=1.15, key='d_bo')
+        re_d = d7.number_input("Drainage Radius (ft)", value=1490.0, key='d_re')
+        skin_d = d8.number_input("Skin Factor", value=2.0, key='d_skin')
+        if st.button("Calculate Flow Rate", key='btn_darcy'):
+            q_darcy = (7.08e-3 * k_d * h_d * (pr_d - pwf_d)) / (mu_d * bo_d * (np.log(re_d/0.328) - 0.75 + skin_d))
+            st.success(f"**Theoretical Rate (Q):** {q_darcy:.1f} STB/D")
+
+    with st.expander("9️⃣ Productivity Index (PI) & AOF"):
+        pi1, pi2, pi3 = st.columns(3)
+        q_pi = pi1.number_input("Test Rate (STB/D)", value=1200.0, key='pi_q')
+        pr_pi = pi2.number_input("Res. Pressure (psi)", value=2800.0, key='pi_pr')
+        pwf_pi = pi3.number_input("FBHP (psi)", value=1800.0, key='pi_pwf')
+        if st.button("Calculate PI", key='btn_pi'):
+            if pr_pi > pwf_pi:
+                j_pi = q_pi / (pr_pi - pwf_pi)
+                st.info(f"**PI:** {j_pi:.2f} STB/D/psi &nbsp;&nbsp;|&nbsp;&nbsp; **AOF:** {j_pi * pr_pi:.0f} STB/D")
+
+    with st.expander("🔟 Gas Initially In Place (GIIP) - Volumetric"):
+        g1, g2, g3, g4, g5 = st.columns(5)
+        a_g = g1.number_input("Area (Acres)", value=640.0, key='g_a')
+        h_g = g2.number_input("Thickness (ft)", value=50.0, key='g_h')
+        p_g = g3.number_input("Porosity (%)", value=15.0, key='g_p')
+        sw_g = g4.number_input("Sw (%)", value=20.0, key='g_sw')
+        bgi_g = g5.number_input("Bgi (rcf/scf)", value=0.005, key='g_bgi')
+        if st.button("Calculate GIIP", key='btn_giip'):
+            giip = 43560 * a_g * h_g * (p_g/100) * (1 - sw_g/100) / bgi_g
+            st.success(f"**Calculated GIIP:** {giip / 1e9:.2f} BSCF")
+
+    with st.expander("1️⃣1️⃣ Oil Gravity Converter (API ↔ Specific Gravity)"):
+        a1, a2 = st.columns(2)
+        api_conv = a1.number_input("Oil API Gravity", value=35.0, key='api_val')
+        sg_conv = 141.5 / (131.5 + api_conv)
+        a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {sg_conv * 62.4:.1f} lb/ft³")
 
 # ================= FOOTER =================
 st.markdown("<br><br>", unsafe_allow_html=True)
