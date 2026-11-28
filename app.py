@@ -9,26 +9,21 @@ import io
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
-# CSS ذكي يتأقلم مع الوضع الليلي والنهاري الخاص بـ Streamlit
 st.markdown("""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     
-    /* إخفاء علامة Streamlit السفلية فقط مع الحفاظ على القائمة العلوية */
     footer {visibility: hidden;}
     
-    /* تحسين شكل التبويبات */
     .stTabs [data-baseweb="tab-list"] { gap: 10px; }
     .stTabs [data-baseweb="tab"] { border-radius: 8px 8px 0 0; padding: 12px 24px; font-weight: 600; transition: all 0.2s;}
     
-    /* أزرار احترافية متجاوبة */
     .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
     </style>
 """, unsafe_allow_html=True)
 
-# بطاقات شفافة تتأقلم مع الثيم (ليلي/نهاري)
 def metric_card(title, value, unit="", border_color="#007acc"):
     return f"""
     <div style="background-color: rgba(128, 128, 128, 0.1); border-radius: 10px; padding: 15px 20px; border-left: 5px solid {border_color}; margin-bottom: 15px;">
@@ -86,7 +81,6 @@ with st.sidebar.expander("📂 1. Project Setup", expanded=True):
     field_name = st.text_input("Field Name", value="", placeholder="")
     well_name = st.text_input("Well Name", value="", placeholder="")
     
-    # دمج اسم الحقل والبئر ديناميكياً ليُطبع على كل الرسومات
     if field_name and well_name:
         report_tag = f"Field: {field_name} | Well: {well_name}"
     elif field_name or well_name:
@@ -103,7 +97,7 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(f"<p style='color: #ff9800; font-weight: bold; text-align: center; background: rgba(255, 152, 0, 0.1); padding: 5px; border-radius: 5px;'>Cut-off: {economic_limit:.1f} STB/D</p>", unsafe_allow_html=True)
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "🎲 Monte Carlo", "🧪 PVT Fluid", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit"])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Fluid", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
@@ -173,31 +167,57 @@ with tab1:
 
 # ================= TAB 2: Monte Carlo Volumetrics =================
 with tab2:
-    st.markdown(f"#### 🎲 Probabilistic OOIP Assessment [{report_tag}]")
+    st.markdown(f"#### 📊 Probabilistic OOIP Assessment (10,000 Iterations) [{report_tag}]")
+    
+    # الصف الأول للمتغيرات الثلاثة (Area, Thickness, Porosity)
     c1, c2, c3 = st.columns(3)
     with c1:
-        area_min = st.number_input("Min Area (Acres)", value=100.0)
-        area_ml = st.number_input("Most Likely Area", value=250.0)
-        area_max = st.number_input("Max Area (Acres)", value=400.0)
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Area (Acres)</p>", unsafe_allow_html=True)
+        area_min = st.number_input("Min", value=100.0, key="a_min")
+        area_ml = st.number_input("Most Likely", value=250.0, key="a_ml")
+        area_max = st.number_input("Max", value=400.0, key="a_max")
     with c2:
-        thick_min = st.number_input("Min Thickness (ft)", value=30.0)
-        thick_ml = st.number_input("Most Likely Thick.", value=50.0)
-        thick_max = st.number_input("Max Thickness (ft)", value=80.0)
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Net Pay Thickness (ft)</p>", unsafe_allow_html=True)
+        thick_min = st.number_input("Min", value=30.0, key="h_min")
+        thick_ml = st.number_input("Most Likely", value=50.0, key="h_ml")
+        thick_max = st.number_input("Max", value=80.0, key="h_max")
     with c3:
-        poro_min = st.number_input("Min Porosity (%)", value=10.0)
-        poro_ml = st.number_input("Most Likely Poro.", value=15.0)
-        poro_max = st.number_input("Max Porosity (%)", value=20.0)
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Porosity (%)</p>", unsafe_allow_html=True)
+        poro_min = st.number_input("Min", value=10.0, key="p_min")
+        poro_ml = st.number_input("Most Likely", value=15.0, key="p_ml")
+        poro_max = st.number_input("Max", value=20.0, key="p_max")
+        
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # الصف الثاني للمتغيرين المتبقيين (Water Saturation, Boi)
+    c4, c5, c6 = st.columns(3)
+    with c4:
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Water Saturation, Sw (%)</p>", unsafe_allow_html=True)
+        sw_min = st.number_input("Min", value=15.0, key="sw_min")
+        sw_ml = st.number_input("Most Likely", value=20.0, key="sw_ml")
+        sw_max = st.number_input("Max", value=25.0, key="sw_max")
+    with c5:
+        st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Formation Volume Factor, Boi (rb/stb)</p>", unsafe_allow_html=True)
+        boi_min = st.number_input("Min", value=1.15, key="b_min")
+        boi_ml = st.number_input("Most Likely", value=1.20, key="b_ml")
+        boi_max = st.number_input("Max", value=1.25, key="b_max")
+    with c6:
+        # مساحة فارغة للتنسيق الأنيق
+        st.empty()
     
     st.markdown("<br>", unsafe_allow_html=True)
-    if st.button("🎲 Run Monte Carlo Simulation"):
-        if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max):
+    
+    if st.button("📊 Run Monte Carlo Simulation"):
+        # التحقق من صحة الإدخالات لجميع المتغيرات
+        if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
             area_dist = np.random.triangular(area_min, area_ml, area_max, N)
             thick_dist = np.random.triangular(thick_min, thick_ml, thick_max, N)
             poro_dist = np.random.triangular(poro_min/100, poro_ml/100, poro_max/100, N)
-            sw_dist = np.random.uniform(0.15, 0.35, N)
-            boi_dist = np.random.uniform(1.15, 1.25, N)
+            sw_dist = np.random.triangular(sw_min/100, sw_ml/100, sw_max/100, N)
+            boi_dist = np.random.triangular(boi_min, boi_ml, boi_max, N)
             
+            # حساب OOIP لكل تكرار
             ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
             p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
             
@@ -210,6 +230,8 @@ with tab2:
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#3fb950', opacity=0.8)])
             fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency")
             st.plotly_chart(fig2, use_container_width=True, theme="streamlit")
+        else:
+            st.error("⚠️ Ensure Min <= Most Likely <= Max for all input variables.")
 
 # ================= TAB 3: PVT Modeling =================
 with tab3:
@@ -284,6 +306,8 @@ with tab4:
             swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
             st.markdown("<p style='font-weight:bold; opacity: 0.8;'>ECLIPSE SWOF FORMAT</p>", unsafe_allow_html=True)
             st.dataframe(swof_df.style.format("{:.4f}"), height=400, use_container_width=True)
+    else:
+        st.error("⚠️ Invalid saturations! (Swc + Sorw) must be less than 1.0.")
 
 # ================= TAB 5: ADVANCED GEOSTEERING =================
 with tab5:
