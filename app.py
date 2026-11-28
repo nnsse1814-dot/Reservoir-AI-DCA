@@ -83,8 +83,8 @@ except:
 st.sidebar.markdown("### 🗂️ Project Explorer", unsafe_allow_html=True)
 
 with st.sidebar.expander("📂 1. Project Setup", expanded=True):
-    field_name = st.text_input("Field Name", value="", placeholder="Enter field (e.g. Al-Khair)")
-    well_name = st.text_input("Well Name", value="", placeholder="Enter well (e.g. A7H)")
+    field_name = st.text_input("Field Name", value="", placeholder="")
+    well_name = st.text_input("Well Name", value="", placeholder="")
     
     # دمج اسم الحقل والبئر ديناميكياً ليُطبع على كل الرسومات
     if field_name and well_name:
