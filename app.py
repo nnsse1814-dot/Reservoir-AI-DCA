@@ -86,6 +86,7 @@ with st.sidebar.expander("📂 1. Project Setup", expanded=True):
     field_name = st.text_input("Field Name", value="", placeholder="")
     well_name = st.text_input("Well Name", value="", placeholder="")
     
+    # دمج اسم الحقل والبئر ديناميكياً ليُطبع على كل الرسومات
     if field_name and well_name:
         report_tag = f"Field: {field_name} | Well: {well_name}"
     elif field_name or well_name:
@@ -515,9 +516,10 @@ st.markdown("<br><br>", unsafe_allow_html=True)
 st.markdown(
     """
     <div style="text-align: center; padding: 25px; border-top: 1px solid rgba(128,128,128,0.2); margin-top: 40px;">
-        <p style="margin-bottom: 10px; font-weight: 800; letter-spacing: 1px; opacity: 0.9;">⚡ POWERED BY ADVANCED RESERVOIR ANALYTICS</p>
-        <p style="font-size: 14px; opacity: 0.7;">
-            Architected & Developed by <b style="color: #58a6ff;">NASR BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b><br>
+        <p style="margin-bottom: 10px; font-weight: 800; letter-spacing: 1px; opacity: 0.9;">
+            ⚡ POWERED BY <b style="color: #58a6ff;">NASR BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b>
+        </p>
+        <p style="font-size: 14px; opacity: 0.7; margin: 0;">
             Reservoir Engineers | Sirte Oil Company
         </p>
     </div>
