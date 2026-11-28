@@ -10,6 +10,19 @@ import base64
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
+# دالة ذكية لتحويل اللوجو (logo.png) لـ Base64 لكي يظهر بجانب النص في HTML
+def get_base64_image(image_path):
+    try:
+        with open(image_path, "rb") as img_file:
+            return base64.b64encode(img_file.read()).decode()
+    except Exception:
+        return ""
+
+logo_b64 = get_base64_image("logo.png")
+# توليد الشعار بحجمين مختلفين (للأعلى وللأسفل)
+header_logo_html = f'<img src="data:image/png;base64,{logo_b64}" width="42" style="vertical-align: text-bottom; margin-right: 12px; filter: drop-shadow(0px 4px 6px rgba(0,0,0,0.3));">' if logo_b64 else "🛢️"
+footer_logo_html = f'<img src="data:image/png;base64,{logo_b64}" width="18" style="vertical-align: middle; margin-right: 6px;">' if logo_b64 else "🛢️"
+
 # CSS ذكي يتأقلم مع الوضع الليلي والنهاري الخاص بـ Streamlit
 st.markdown("""
     <style>
@@ -68,9 +81,11 @@ def smart_read_ofm(uploaded_file):
         return None
 
 # ================= 3. HEADER & SIDEBAR =================
-st.markdown("""
+st.markdown(f"""
     <div style="background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%); padding: 25px; border-radius: 12px; text-align: center; margin-bottom: 25px; box-shadow: 0 10px 20px rgba(0,0,0,0.3);">
-        <h1 style="color: #ffffff; margin:0; font-size: 36px; font-weight: 800; letter-spacing: 1px;">🛢️ SIRTE RESERVOIR PLATFORM</h1>
+        <h1 style="color: #ffffff; margin:0; font-size: 36px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; justify-content: center;">
+            {header_logo_html} SIRTE RESERVOIR PLATFORM
+        </h1>
         <p style="color: #58a6ff; margin: 8px 0 0 0; font-size: 16px; font-weight: 600;">INTEGRATED RESERVOIR ENGINEERING & GEOSTEERING SUITE V2.0</p>
     </div>
 """, unsafe_allow_html=True)
@@ -533,19 +548,7 @@ with tab6:
         sg_conv = 141.5 / (131.5 + api_conv)
         a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {sg_conv * 62.4:.1f} lb/ft³")
 
-# ================= FOOTER (BASE64 LOGO INJECTION) =================
-# دالة ذكية لتحويل اللوجو (logo.png) لـ Base64 لكي يظهر بجانب النص بدون مشاكل في HTML
-def get_base64_image(image_path):
-    try:
-        with open(image_path, "rb") as img_file:
-            return base64.b64encode(img_file.read()).decode()
-    except Exception:
-        return ""
-
-logo_b64 = get_base64_image("logo.png")
-# إذا وجد اللوجو سيقوم بعرضه، وإذا لم يجده سيضع رمز 🛢️ احتياطياً
-logo_html = f'<img src="data:image/png;base64,{logo_b64}" width="18" style="vertical-align: middle; margin-right: 6px;">' if logo_b64 else "🛢️"
-
+# ================= FOOTER =================
 st.markdown("<br><br>", unsafe_allow_html=True)
 st.markdown(
     f"""
@@ -554,7 +557,7 @@ st.markdown(
             ⚡ POWERED BY <b style="color: #58a6ff;">NASR BALASH</b> & <b style="color: #58a6ff;">MOHSEN ALI</b>
         </p>
         <div style="font-size: 14px; opacity: 0.8; margin: 0; display: flex; align-items: center; justify-content: center;">
-            Reservoir Engineers &nbsp;|&nbsp; {logo_html} <span style="font-weight: 600;">Sirte Oil Company</span>
+            Reservoir Engineers &nbsp;|&nbsp; {footer_logo_html} <span style="font-weight: 600;">Sirte Oil Company</span>
         </div>
     </div>
     """,
