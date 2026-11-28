@@ -29,20 +29,20 @@ st.markdown("""
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     
+    /* إخفاء علامة Streamlit السفلية فقط مع الحفاظ على القائمة العلوية */
     footer {visibility: hidden;}
     
+    /* تحسين شكل التبويبات */
     .stTabs [data-baseweb="tab-list"] { gap: 10px; border-bottom: 1px solid rgba(128,128,128,0.2); }
     .stTabs [data-baseweb="tab"] { border-radius: 8px 8px 0 0; padding: 12px 24px; font-weight: 600; transition: all 0.2s;}
     
+    /* أزرار احترافية متجاوبة */
     .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
-    
-    /* Custom Download Button for PVT */
-    .download-btn { background: #0f4c3a; color: white !important; padding: 8px 15px; border-radius: 5px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block; margin-top: 10px; margin-bottom: 15px; transition: background 0.3s;}
-    .download-btn:hover { background: #0a3528; }
     </style>
 """, unsafe_allow_html=True)
 
+# بطاقات شفافة تتأقلم مع الثيم (ليلي/نهاري)
 def metric_card(title, value, unit="", border_color="#007acc"):
     return f"""
     <div style="background-color: rgba(128, 128, 128, 0.1); border-radius: 10px; padding: 15px 20px; border-left: 5px solid {border_color}; margin-bottom: 15px;">
@@ -305,7 +305,7 @@ with tab3:
         t_pr = (t_res + 460) / (170.5 + 307.3*yg)
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
-        # 2. Top Metrics Display - FIXED GRAY BOX
+        # 2. Top Metrics Display
         st.markdown("<div style='display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px;'>", unsafe_allow_html=True)
         t1, t2, t3, t4 = st.columns(4)
         t1.markdown(top_metric_pvt("Bubble point, Pb (psi)", f"{pb:,.0f}"), unsafe_allow_html=True)
@@ -378,16 +378,14 @@ with tab3:
         })
         df_results = df_results.sort_values(by="Pressure (psi)", ascending=False).reset_index(drop=True)
         
-        # Download Button CSV
         csv_data = df_results.to_csv(index=False).encode('utf-8')
         st.download_button(
-            label="Download CSV",
+            label="Download PVT CSV",
             data=csv_data,
             file_name=f"PVT_Export_{field_name}_{well_name}.csv" if field_name else "PVT_Export.csv",
             mime="text/csv",
             help="Download the PVT table for reservoir simulation (e.g. ECLIPSE)"
         )
-        
         st.dataframe(df_results, use_container_width=True, height=250)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
@@ -416,7 +414,18 @@ with tab4:
         with col_data:
             swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
             st.markdown("<p style='font-weight:bold; opacity: 0.8;'>ECLIPSE SWOF FORMAT</p>", unsafe_allow_html=True)
-            st.dataframe(swof_df.style.format("{:.4f}"), height=400, use_container_width=True)
+            
+            # --- إضافة زر تحميل CSV لجدول الـ SWOF ---
+            swof_csv_data = swof_df.to_csv(index=False).encode('utf-8')
+            st.download_button(
+                label="Download SWOF CSV",
+                data=swof_csv_data,
+                file_name=f"SWOF_RelPerm_{field_name}_{well_name}.csv" if field_name else "SWOF_RelPerm.csv",
+                mime="text/csv",
+                help="Download the SWOF table for reservoir simulation (e.g. ECLIPSE 100/300)"
+            )
+            
+            st.dataframe(swof_df.style.format("{:.4f}"), height=350, use_container_width=True)
     else:
         st.error("⚠️ Invalid saturations! (Swc + Sorw) must be less than 1.0.")
 
