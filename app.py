@@ -4,47 +4,30 @@ import numpy as np
 from scipy.optimize import curve_fit
 import plotly.graph_objects as go
 from PIL import Image
+import io
 
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
-# إخفاء هوية Streamlit بالكامل وحقن تصميم عصري (Premium Dark Theme)
 st.markdown("""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
-    
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
-    
-    /* Hide Streamlit Elements */
+    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
     #MainMenu {visibility: hidden;}
     header {visibility: hidden;}
     footer {visibility: hidden;}
-    
-    /* Main Backgrounds */
     .stApp { background-color: #0e1117; color: #c9d1d9; }
     .stSidebar { background-color: #161b22; border-right: 1px solid #30363d; }
-    
-    /* Tabs Modernization */
     .stTabs [data-baseweb="tab-list"] { background-color: transparent; border-bottom: 1px solid #30363d; gap: 10px; }
     .stTabs [data-baseweb="tab"] { color: #8b949e; background-color: #161b22; border: 1px solid #30363d; border-radius: 8px 8px 0 0; padding: 12px 24px; font-weight: 600; transition: all 0.2s;}
     .stTabs [aria-selected="true"] { color: #ffffff !important; background-color: #0e1117; border-top: 3px solid #007acc; border-bottom: 1px solid #0e1117; }
-    
-    /* Inputs & Expanders */
     div[data-testid="stExpander"] { background-color: #161b22; border: 1px solid #30363d !important; border-radius: 10px !important; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
     div[data-testid="stExpander"] > summary { font-weight: 600; color: #58a6ff; }
-    
-    /* Pro Buttons */
-    .stButton > button {
-        background: linear-gradient(90deg, #007acc 0%, #005f9e 100%);
-        color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2);
-    }
+    .stButton > button { background: linear-gradient(90deg, #007acc 0%, #005f9e 100%); color: white; border-radius: 8px; border: none; padding: 10px 20px; font-weight: 600; width: 100%; transition: all 0.3s ease; box-shadow: 0 4px 6px rgba(0,0,0,0.2); }
     .stButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0, 122, 204, 0.4); color: white; border: none;}
     </style>
 """, unsafe_allow_html=True)
 
-# دالة لإنشاء بطاقات عرض أنيقة للمخرجات
 def metric_card(title, value, unit="", border_color="#007acc"):
     return f"""
     <div style="background-color: #161b22; border-radius: 10px; padding: 15px 20px; border-left: 5px solid {border_color}; box-shadow: 0 4px 6px rgba(0,0,0,0.2); margin-bottom: 15px;">
@@ -53,8 +36,40 @@ def metric_card(title, value, unit="", border_color="#007acc"):
     </div>
     """
 
-# ================= 2. HEADER & SIDEBAR =================
-# واجهة علوية مبهرة
+# ================= 2. SMART OFM DATA READER =================
+def smart_read_ofm(uploaded_file):
+    try:
+        # قراءة أولية للملف
+        if uploaded_file.name.endswith('.csv'):
+            df = pd.read_csv(uploaded_file)
+        else:
+            df = pd.read_excel(uploaded_file)
+            
+        # تنظيف الصفوف والأعمدة الفارغة بالكامل
+        df.dropna(how='all', inplace=True)
+        df.dropna(how='all', axis=1, inplace=True)
+        df.reset_index(drop=True, inplace=True)
+        
+        # محرك بحث ذكي عن الـ Header الحقيقي (يتجاوز ديباجة OFM)
+        header_idx = -1
+        for i in range(min(15, len(df))):
+            row_vals = [str(val).lower() for val in df.iloc[i].values]
+            if any(key in val for val in row_vals for key in ['date', 'oil', 'rate', 'qo', 'time', 'stb']):
+                header_idx = i
+                break
+                
+        if header_idx != -1:
+            df.columns = df.iloc[header_idx]
+            df = df.iloc[header_idx+1:]
+            df.reset_index(drop=True, inplace=True)
+            
+        # إزالة أسماء الأعمدة الفارغة (NaN)
+        df = df.loc[:, df.columns.notna()]
+        return df
+    except Exception as e:
+        return None
+
+# ================= 3. HEADER & SIDEBAR =================
 st.markdown("""
     <div style="background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%); padding: 25px; border-radius: 12px; text-align: center; margin-bottom: 25px; box-shadow: 0 10px 20px rgba(0,0,0,0.3); border: 1px solid #30363d;">
         <h1 style="color: #ffffff; margin:0; font-size: 36px; font-weight: 800; letter-spacing: 1px;">🛢️ SIRTE RESERVOIR PLATFORM</h1>
@@ -71,8 +86,8 @@ except:
 st.sidebar.markdown("<h3 style='color: #fff;'>🗂️ Project Explorer</h3>", unsafe_allow_html=True)
 
 with st.sidebar.expander("📂 1. Project Setup", expanded=True):
-    field_name = st.text_input("Field", placeholder="e.g., Al-Khair")
-    well_name = st.text_input("Well", placeholder="e.g., A7H-LP3D")
+    field_name = st.text_input("Field", value="", placeholder="Enter field name...")
+    well_name = st.text_input("Well", value="", placeholder="Enter well name...")
     
 with st.sidebar.expander("📂 2. Production Data", expanded=True):
     uploaded_file = st.file_uploader("Upload Excel/CSV", type=['csv', 'xlsx'])
@@ -83,7 +98,6 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(f"<p style='color: #ff9800; font-weight: bold; text-align: center; background: #2d2417; padding: 5px; border-radius: 5px;'>Cut-off: {economic_limit:.1f} STB/D</p>", unsafe_allow_html=True)
 
-# Tabs
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(["📉 AI-DCA", "🎲 Monte Carlo", "🧪 PVT Fluid", "〰️ RelPerm", "🎯 Geosteering", "🧮 RE Toolkit"])
 
 def arps_equation(t, qi, b, di):
@@ -93,11 +107,19 @@ def arps_equation(t, qi, b, di):
 # ================= TAB 1: AI-DCA =================
 with tab1:
     if uploaded_file:
-        try:
-            df = pd.read_csv(uploaded_file) if uploaded_file.name.endswith('.csv') else pd.read_excel(uploaded_file)
+        df = smart_read_ofm(uploaded_file)
+        if df is not None and not df.empty:
+            
+            # التعرف التلقائي الذكي على الأعمدة
+            time_idx, rate_idx = 0, min(1, len(df.columns)-1)
+            for i, col in enumerate(df.columns):
+                c_str = str(col).lower()
+                if any(x in c_str for x in ['date', 'time', 'month', 'year']): time_idx = i
+                if any(x in c_str for x in ['oil', 'rate', 'qo', 'stb', 'prod']): rate_idx = i
+
             c1, c2, c3 = st.columns(3)
-            time_col = c1.selectbox("Time/Date Column", df.columns, index=0)
-            rate_col = c2.selectbox("Oil Rate Column (STB/D)", df.columns, index=1 if len(df.columns)>1 else 0)
+            time_col = c1.selectbox("Time/Date Column", df.columns, index=time_idx)
+            rate_col = c2.selectbox("Oil Rate Column (STB/D)", df.columns, index=rate_idx)
             plot_type = c3.selectbox("Y-Axis Scale", ["Logarithmic", "Linear"])
             
             st.markdown("<br>", unsafe_allow_html=True)
@@ -136,12 +158,12 @@ with tab1:
                         fig.add_hline(y=economic_limit, line_dash="dot", line_color="#f85149", annotation_text="Economic Limit")
                         
                         yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
+                        well_title = well_name if well_name else "Selected Well"
                         fig.update_layout(
-                            title=f"Production Window: {well_name}", yaxis_type=yaxis_type, 
+                            title=f"Production Window: {well_title}", yaxis_type=yaxis_type, 
                             xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", 
                             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                            font=dict(color='#c9d1d9'),
-                            xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d')
+                            font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d')
                         )
                         st.plotly_chart(fig, use_container_width=True)
                     except RuntimeError:
@@ -150,8 +172,8 @@ with tab1:
                         st.error(f"⚠️ Error: {e}")
                 else:
                     st.warning("⚠️ Insufficient valid production data.")
-        except Exception as e:
-            st.error(f"⚠️ Error reading file.")
+        else:
+            st.error("⚠️ Could not read data. Ensure it's a valid OFM or tabular format.")
     else:
         st.info("👈 Upload well production data from the Project Explorer to run the AI-DCA.")
 
@@ -234,7 +256,6 @@ with tab3:
             bo_arr[i] = bob * np.exp(-co * (p - pb))
             
     col_plot1, col_plot2 = st.columns(2)
-    
     def format_plot(fig):
         fig.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='#30363d'), yaxis=dict(gridcolor='#30363d'))
         return fig
