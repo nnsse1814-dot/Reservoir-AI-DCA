@@ -259,51 +259,78 @@ with tab_qc:
             st.markdown(f"#### 🔎 Production Data QC & Surveillance [{report_tag}]")
             st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Automated data filtering, outlier detection, and 24-hour normalization.</p>", unsafe_allow_html=True)
             
-            # Map columns via user selection
             st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 15px;'>1. Map OFM Data Columns</h5>", unsafe_allow_html=True)
             
-            # Smart Guessing for indices
+            # 1. Enhanced Smart Guessing for Indices
+            cols = ["None"] + list(df_qc.columns)
             t_idx, h_idx, o_idx, w_idx, g_idx = 0, 0, 0, 0, 0
-            for i, col in enumerate(df_qc.columns):
+            
+            for i, col in enumerate(df_qc.columns, start=1):
                 c_str = str(col).lower()
-                if any(x in c_str for x in ['date', 'time', 'month', 'year']): t_idx = i
-                elif any(x in c_str for x in ['hour', 'hrs', 'on_stream']): h_idx = i
-                elif any(x in c_str for x in ['oil', 'qo']): o_idx = i
-                elif any(x in c_str for x in ['water', 'qw']): w_idx = i
-                elif any(x in c_str for x in ['gas', 'qg']): g_idx = i
+                
+                if t_idx == 0 and any(x in c_str for x in ['date', 'time', 'month', 'year']): t_idx = i
+                elif h_idx == 0 and any(x in c_str for x in ['hour', 'hrs', 'on_stream', 'uptime', 'days']): h_idx = i
+                elif o_idx == 0 and any(x in c_str for x in ['oil', 'qo', 'bbl', 'stb']): o_idx = i
+                elif w_idx == 0 and any(x in c_str for x in ['water', 'qw', 'wat']): w_idx = i
+                elif g_idx == 0 and any(x in c_str for x in ['gas', 'qg', 'mcf']): g_idx = i
 
+            # 2. Interactive Dropdowns with Optional 'None'
             c1, c2, c3, c4, c5 = st.columns(5)
-            date_col = c1.selectbox("Date", df_qc.columns, index=t_idx, key="qc_date")
-            hrs_col = c2.selectbox("On-Stream Hrs", df_qc.columns, index=h_idx, key="qc_hrs")
-            oil_col = c3.selectbox("Oil Rate", df_qc.columns, index=o_idx, key="qc_oil")
-            water_col = c4.selectbox("Water Rate", df_qc.columns, index=w_idx, key="qc_wat")
-            gas_col = c5.selectbox("Gas Rate", df_qc.columns, index=g_idx, key="qc_gas")
+            date_col = c1.selectbox("Date", cols, index=t_idx, key="qc_date")
+            hrs_col = c2.selectbox("On-Stream Hrs (Optional)", cols, index=h_idx, key="qc_hrs")
+            oil_col = c3.selectbox("Oil Rate", cols, index=o_idx, key="qc_oil")
+            water_col = c4.selectbox("Water Rate (Optional)", cols, index=w_idx, key="qc_wat")
+            gas_col = c5.selectbox("Gas Rate (Optional)", cols, index=g_idx, key="qc_gas")
             
             if st.button("🔍 Run QC & Diagnostics"):
-                try:
-                    df_valid, qc_audit = perform_data_qc(df_qc, date_col, hrs_col, oil_col, water_col, gas_col)
-                    
-                    st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>2. Data Quality Audit</h5>", unsafe_allow_html=True)
-                    m1, m2, m3, m4 = st.columns(4)
-                    m1.markdown(metric_card("Calendar Days", f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
-                    m2.markdown(metric_card("Shut-in Days", f"{qc_audit['Shut-in Days']:,}", "", "#f85149"), unsafe_allow_html=True)
-                    m3.markdown(metric_card("Filtered Errors", f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#d29922"), unsafe_allow_html=True)
-                    m4.markdown(metric_card("Valid Days", f"{qc_audit['Valid Producing Days']:,}", "", "#3fb950"), unsafe_allow_html=True)
-                    
-                    if not df_valid.empty:
-                        p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
+                # التحقق الأساسي: يجب اختيار عمود التاريخ وعمود الزيت
+                if date_col == "None" or oil_col == "None":
+                    st.error("⚠️ Mandatory fields missing: Please select a valid Date and Oil Rate column.")
+                else:
+                    try:
+                        # 3. Handle Optional Columns (Fill missing ones with default values)
+                        df_process = df_qc.copy()
                         
-                        st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>3. Surveillance Diagnostics</h5>", unsafe_allow_html=True)
-                        fig_dashboard = create_surveillance_dashboard(p_data, sm_data)
-                        st.plotly_chart(fig_dashboard, use_container_width=True, theme="streamlit")
-                    else:
-                        st.error("⚠️ No valid production data left after filtering.")
-                except Exception as e:
-                    st.error(f"⚠️ Error running QC: Please ensure the mapped columns contain numerical data.")
-                    
+                        if hrs_col == "None":
+                            df_process['Assumed_Hrs'] = 24
+                            hrs_col = 'Assumed_Hrs'
+                            st.info("ℹ️ No 'On-Stream Hrs' selected. Assuming 24 hrs for all producing days.")
+                            
+                        if water_col == "None":
+                            df_process['Assumed_Water'] = 0
+                            water_col = 'Assumed_Water'
+                            
+                        if gas_col == "None":
+                            df_process['Assumed_Gas'] = 0
+                            gas_col = 'Assumed_Gas'
+
+                        # 4. Force Numeric Conversion (Silent Error Handling)
+                        for col in [hrs_col, oil_col, water_col, gas_col]:
+                            df_process[col] = pd.to_numeric(df_process[col], errors='coerce').fillna(0)
+
+                        # Run Functions
+                        df_valid, qc_audit = perform_data_qc(df_process, date_col, hrs_col, oil_col, water_col, gas_col)
+                        
+                        st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>2. Data Quality Audit</h5>", unsafe_allow_html=True)
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.markdown(metric_card("Calendar Days", f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
+                        m2.markdown(metric_card("Shut-in Days", f"{qc_audit['Shut-in Days']:,}", "", "#f85149"), unsafe_allow_html=True)
+                        m3.markdown(metric_card("Filtered Errors", f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#d29922"), unsafe_allow_html=True)
+                        m4.markdown(metric_card("Valid Days", f"{qc_audit['Valid Producing Days']:,}", "", "#3fb950"), unsafe_allow_html=True)
+                        
+                        if not df_valid.empty:
+                            p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
+                            
+                            st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>3. Surveillance Diagnostics</h5>", unsafe_allow_html=True)
+                            fig_dashboard = create_surveillance_dashboard(p_data, sm_data)
+                            st.plotly_chart(fig_dashboard, use_container_width=True, theme="streamlit")
+                        else:
+                            st.error("⚠️ No valid production data left after filtering.")
+                    except Exception as e:
+                        st.error(f"⚠️ Unexpected Error: {str(e)}. Please check your data format.")
+                        
     else:
         st.info("👈 Upload well production data from the Project Explorer to run the Data QC.")
-
 
 # ================= TAB 1: AI-DCA =================
 with tab1:
