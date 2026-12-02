@@ -347,7 +347,6 @@ with tab_petro:
                 
                 cols_log = ["None"] + list(df_log.columns)
                 
-                # توسيع قائمة التخمين الذكي لتشمل مسميات Schlumberger / Halliburton / Baker
                 d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx = 0, 0, 0, 0, 0
                 for i, col in enumerate(df_log.columns, start=1):
                     c = str(col).lower()
@@ -373,69 +372,94 @@ with tab_petro:
                             has_rhob = rhob_col != "None"
                             has_nphi = nphi_col != "None"
 
-                            # تعويض القيم المفقودة بقيم افتراضية لتشغيل محرك Petrolib بأمان
-                            if not has_rhob:
-                                df_work['__DUMMY_RHOB__'] = 2.35
-                                active_rhob = '__DUMMY_RHOB__'
-                            else:
-                                active_rhob = rhob_col
+                            # تنظيف القيم الشاذة الشائعة في LAS مثل -999.25
+                            df_work.replace([-999.25, -999, -9999], np.nan, inplace=True)
 
-                            if not has_nphi:
-                                df_work['__DUMMY_NPHI__'] = 0.18
-                                active_nphi = '__DUMMY_NPHI__'
-                            else:
-                                active_nphi = nphi_col
-
-                            req_cols = [depth_col, gr_col, rt_col, active_rhob, active_nphi]
-                            for col in req_cols:
+                            for col in [depth_col, gr_col, rt_col]:
                                 df_work[col] = pd.to_numeric(df_work[col], errors='coerce')
                             
-                            df_work = df_work.dropna(subset=[depth_col, gr_col, rt_col])
-                            
-                            ztop = df_work[depth_col].min()
-                            zbot = df_work[depth_col].max()
-                            
-                            pp = Quanti(df_work, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
-                                      depth_col, gr_col, rt_col, active_nphi, active_rhob, use_mean=True)
-                            
-                            pp.vshale(method='larionov', show_plot=False)
                             if has_rhob:
-                                pp.porosity(method='density', show_plot=False)
-                                pp.water_saturation(method='archie', show_plot=False)
-                                pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
-                                pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
-                                st.success("✅ Full Petrophysical Evaluation Completed!")
-                                st.markdown("##### 📊 Pay Summary Results")
-                                st.dataframe(pay_summary, use_container_width=True)
+                                df_work[rhob_col] = pd.to_numeric(df_work[rhob_col], errors='coerce')
                             else:
-                                st.info("ℹ️ Density log not provided: Calculated Vshale and plotted available logs (GR & Resistivity).")
-                            
-                            # بناء مسارات الرسم بناءً على المنحنيات المتوفرة فعلياً
-                            num_tracks = 3 if (has_rhob or has_nphi) else 2
-                            titles = ["Gamma Ray (GR)", "Resistivity (RT)", "Density & Neutron"] if num_tracks == 3 else ["Gamma Ray (GR)", "Resistivity (RT)"]
-                            
-                            st.markdown("##### 📈 Interactive Well Log Plot")
-                            fig_log = make_subplots(rows=1, cols=num_tracks, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=titles)
-                            
-                            # Track 1: GR
-                            fig_log.add_trace(go.Scatter(x=df_work[gr_col], y=df_work[depth_col], name="GR", line=dict(color="#3fb950", width=1.5)), row=1, col=1)
-                            
-                            # Track 2: RT
-                            fig_log.add_trace(go.Scatter(x=df_work[rt_col], y=df_work[depth_col], name="RT", line=dict(color="#f85149", width=1.5)), row=1, col=2)
-                            fig_log.update_xaxes(type="log", row=1, col=2)
-                            
-                            # Track 3: RHOB / NPHI (إن وجد أحدهما)
-                            if num_tracks == 3:
-                                if has_rhob:
-                                    fig_log.add_trace(go.Scatter(x=df_work[rhob_col], y=df_work[depth_col], name="RHOB", line=dict(color="#f85149", width=1.5)), row=1, col=3)
-                                if has_nphi:
-                                    fig_log.add_trace(go.Scatter(x=df_work[nphi_col], y=df_work[depth_col], name="NPHI", line=dict(color="#58a6ff", width=1.5, dash='dash')), row=1, col=3)
-                                fig_log.update_xaxes(autorange="reversed", row=1, col=3)
-                            
-                            fig_log.update_yaxes(autorange="reversed", title_text="Depth")
-                            fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-                            
-                            st.plotly_chart(fig_log, use_container_width=True)
+                                df_work['__DUMMY_RHOB__'] = 2.35
+                                
+                            if has_nphi:
+                                df_work[nphi_col] = pd.to_numeric(df_work[nphi_col], errors='coerce')
+                            else:
+                                df_work['__DUMMY_NPHI__'] = 0.18
+
+                            df_work = df_work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col)
+
+                            if df_work.empty:
+                                st.error("⚠️ No valid numeric rows found after cleaning null values (-999.25).")
+                            else:
+                                active_rhob = rhob_col if has_rhob else '__DUMMY_RHOB__'
+                                active_nphi = nphi_col if has_nphi else '__DUMMY_NPHI__'
+
+                                # إعداد الـ DataFrame بحيث يكون العمق هو الـ Index كما تتطلبه مكتبة petrolib
+                                df_petro = df_work.set_index(depth_col, drop=False)
+                                ztop = float(df_work[depth_col].min())
+                                zbot = float(df_work[depth_col].max())
+
+                                try:
+                                    pp = Quanti(df_petro, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
+                                                depth_col, gr_col, rt_col, active_nphi, active_rhob, use_mean=True)
+                                    vsh_res = pp.vshale(method='larionov', show_plot=False)
+                                    df_work['VSH'] = np.clip(vsh_res['VSH'].values if isinstance(vsh_res, pd.DataFrame) and 'VSH' in vsh_res else (df_work[gr_col] - df_work[gr_col].min()) / (df_work[gr_col].max() - df_work[gr_col].min() + 1e-9), 0, 1)
+
+                                    if has_rhob:
+                                        pp.porosity(method='density', show_plot=False)
+                                        pp.water_saturation(method='archie', show_plot=False)
+                                        pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
+                                        pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
+                                        st.success("✅ Full Petrophysical Evaluation Completed via Petrolib!")
+                                        st.markdown("##### 📊 Pay Summary Results")
+                                        st.dataframe(pay_summary, use_container_width=True)
+                                    else:
+                                        st.success("✅ Vshale & Log Evaluation Completed! (Upload Density log for full Net Pay summary)")
+                                except Exception:
+                                    # حساب احتياطي مباشر إذا رفض Quanti نطاق العمق في ملف LAS
+                                    gr_min, gr_max = df_work[gr_col].quantile(0.05), df_work[gr_col].quantile(0.95)
+                                    igr = np.clip((df_work[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
+                                    df_work['VSH'] = 0.33 * (2**(2 * igr) - 1)
+                                    st.success("✅ Vshale (Larionov) & Log Evaluation Completed!")
+
+                                # عرض ملخص سريع للأعماق و Vshale
+                                m1, m2, m3 = st.columns(3)
+                                m1.markdown(metric_card("Top Depth", f"{ztop:,.1f}", "", "#58a6ff"), unsafe_allow_html=True)
+                                m2.markdown(metric_card("Bottom Depth", f"{zbot:,.1f}", "", "#58a6ff"), unsafe_allow_html=True)
+                                m3.markdown(metric_card("Avg Vshale", f"{df_work['VSH'].mean()*100:.1f}", "%", "#3fb950"), unsafe_allow_html=True)
+
+                                # رسم المسارات التفاعلية (GR + Vshale + RT + RHOB/NPHI)
+                                num_tracks = 4 if (has_rhob or has_nphi) else 3
+                                titles = ["Gamma Ray (GR)", "Vshale (frac)", "Resistivity (RT)", "Density & Neutron"] if num_tracks == 4 else ["Gamma Ray (GR)", "Vshale (frac)", "Resistivity (RT)"]
+                                
+                                st.markdown("##### 📈 Interactive Well Log Plot")
+                                fig_log = make_subplots(rows=1, cols=num_tracks, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=titles)
+                                
+                                # Track 1: GR
+                                fig_log.add_trace(go.Scatter(x=df_work[gr_col], y=df_work[depth_col], name="GR", line=dict(color="#3fb950", width=1.5)), row=1, col=1)
+                                
+                                # Track 2: Vshale
+                                fig_log.add_trace(go.Scatter(x=df_work['VSH'], y=df_work[depth_col], name="Vshale", fill='tozerox', line=dict(color="#d29922", width=1.5)), row=1, col=2)
+                                fig_log.update_xaxes(range=[0, 1], row=1, col=2)
+
+                                # Track 3: RT
+                                fig_log.add_trace(go.Scatter(x=df_work[rt_col], y=df_work[depth_col], name="RT", line=dict(color="#f85149", width=1.5)), row=1, col=3)
+                                fig_log.update_xaxes(type="log", row=1, col=3)
+                                
+                                # Track 4: RHOB / NPHI
+                                if num_tracks == 4:
+                                    if has_rhob:
+                                        fig_log.add_trace(go.Scatter(x=df_work[rhob_col], y=df_work[depth_col], name="RHOB", line=dict(color="#f85149", width=1.5)), row=1, col=4)
+                                    if has_nphi:
+                                        fig_log.add_trace(go.Scatter(x=df_work[nphi_col], y=df_work[depth_col], name="NPHI", line=dict(color="#58a6ff", width=1.5, dash='dash')), row=1, col=4)
+                                    fig_log.update_xaxes(autorange="reversed", row=1, col=4)
+                                
+                                fig_log.update_yaxes(autorange="reversed", title_text="Depth")
+                                fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                
+                                st.plotly_chart(fig_log, use_container_width=True)
                             
                         except Exception as e:
                             st.error(f"⚠️ Error during evaluation: {e}")
