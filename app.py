@@ -279,9 +279,11 @@ def read_log_data(uploaded_file) -> pd.DataFrame | None:
             if not LASIO_AVAILABLE:
                 st.error(L("Install lasio to read LAS files.", "ثبّت مكتبة lasio لقراءة ملفات LAS."))
                 return None
+            
+            # تحويل البيانات إلى نص ثم إلى Text Stream لتفهمها مكتبة lasio كملف حقيقي
             text = uploaded_file.read().decode("utf-8", errors="replace")
-            # Added `string=text` to fix lasio silent failure issue
-            return lasio.read(string=text).df().reset_index()
+            return lasio.read(io.StringIO(text)).df().reset_index()
+            
         if name.endswith(".csv"):
             return pd.read_csv(uploaded_file)
         if name.endswith((".xls", ".xlsx")):
