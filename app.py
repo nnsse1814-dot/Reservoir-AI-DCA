@@ -13,6 +13,7 @@ from ui_theme import (
     configure_plot_theme,
     doc_kwargs,
     empty_state,
+    html_block,
     load_theme,
     metric_card,
     plotly_chart,
@@ -62,6 +63,11 @@ def tr(key: str) -> str:
     return t(key, lang)
 
 
+def chart_label(en: str, ar: str) -> str:
+    """Return an axis, legend or title label for the active language."""
+    return ar if lang == "ar" else en
+
+
 def get_base64_image(image_path):
     try:
         with open(image_path, "rb") as img_file:
@@ -76,7 +82,7 @@ logo_b64 = get_base64_image(APP_ROOT / "logo.png")
 def format_plot_pvt(fig, title, y_title):
     fig.update_layout(
         title=title,
-        xaxis_title="Pressure · psi",
+        xaxis_title=chart_label("Pressure · psi", "الضغط · psi"),
         yaxis_title=y_title,
         height=320,
         margin=dict(l=54, r=22, t=64, b=46),
@@ -192,41 +198,40 @@ def calculate_surveillance_metrics(df, hrs_col, oil_col, water_col, gas_col, rol
 def create_surveillance_dashboard(p, sm):
     fig = make_subplots(
         rows=2, cols=2, 
-        subplot_titles=("Oil Rate (Normalized)", "Water Cut & WOR", "Gas Oil Ratio (GOR)", "Cumulative Oil (Np)"),
+        subplot_titles=(chart_label("Oil Rate (Normalized)", "معدل النفط (مطبَّع)"), chart_label("Water Cut & WOR", "نسبة الماء ونسبة WOR"), chart_label("Gas Oil Ratio (GOR)", "نسبة الغاز إلى النفط (GOR)"), chart_label("Cumulative Oil (Np)", "النفط التراكمي (Np)")),
         vertical_spacing=0.15, horizontal_spacing=0.1,
         specs=[[{"secondary_y": False}, {"secondary_y": True}],
                [{"secondary_y": False}, {"secondary_y": False}]]
     )
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['q_o'], mode='markers', name='Daily Oil', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['q_o'], mode='lines', name='Oil Trend (30d)', line=dict(color='#3DCD6F', width=2)), row=1, col=1)
-    fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", row=1, col=1)
+    fig.add_trace(go.Scatter(x=p.index, y=p['q_o'], mode='markers', name=chart_label('Daily Oil', 'النفط اليومي'), marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['q_o'], mode='lines', name=chart_label('Oil Trend (30d)', 'اتجاه النفط (30 يومًا)'), line=dict(color='#3DCD6F', width=2)), row=1, col=1)
+    fig.update_yaxes(type="log", title_text=chart_label("Oil Rate (STB/D)", "معدل النفط (bbl/d)"), row=1, col=1)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['WC']*100, mode='markers', name='Daily WC', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=2, secondary_y=False)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['WC']*100, mode='lines', name='WC Trend (30d)', line=dict(color='#60a5fa', width=2)), row=1, col=2, secondary_y=False)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['WOR'], mode='lines', name='WOR Trend', line=dict(color='#FF2FB0', width=1.5, dash='dash')), row=1, col=2, secondary_y=True)
-    fig.update_yaxes(title_text="Water Cut (%)", range=[0, 105], row=1, col=2, secondary_y=False)
-    fig.update_yaxes(type="log", title_text="WOR (bbl/STB)", range=[-2, 2], row=1, col=2, secondary_y=True)
+    fig.add_trace(go.Scatter(x=p.index, y=p['WC']*100, mode='markers', name=chart_label('Daily WC', 'نسبة الماء اليومية'), marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WC']*100, mode='lines', name=chart_label('WC Trend (30d)', 'اتجاه نسبة الماء (30 يومًا)'), line=dict(color='#60a5fa', width=2)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WOR'], mode='lines', name=chart_label('WOR Trend', 'اتجاه WOR'), line=dict(color='#FF2FB0', width=1.5, dash='dash')), row=1, col=2, secondary_y=True)
+    fig.update_yaxes(title_text=chart_label("Water Cut (%)", "نسبة الماء (%)"), range=[0, 105], row=1, col=2, secondary_y=False)
+    fig.update_yaxes(type="log", title_text=chart_label("WOR (bbl/STB)", "نسبة الماء إلى النفط (bbl/STB)"), range=[-2, 2], row=1, col=2, secondary_y=True)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['GOR'], mode='markers', name='Daily GOR', marker=dict(color='gray', size=4, opacity=0.5)), row=2, col=1)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['GOR'], mode='lines', name='GOR Trend (30d)', line=dict(color='#FFA500', width=2)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=p.index, y=p['GOR'], mode='markers', name=chart_label('Daily GOR', 'نسبة الغاز إلى النفط اليومية'), marker=dict(color='gray', size=4, opacity=0.5)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['GOR'], mode='lines', name=chart_label('GOR Trend (30d)', 'اتجاه GOR (30 يومًا)'), line=dict(color='#FFA500', width=2)), row=2, col=1)
     outliers = p[p['out_GOR']]
-    fig.add_trace(go.Scatter(x=outliers.index, y=outliers['GOR'], mode='markers', name='GOR Outliers', marker=dict(color='#fb7185', symbol='x', size=6)), row=2, col=1)
-    fig.update_yaxes(title_text="GOR (scf/STB)", row=2, col=1)
+    fig.add_trace(go.Scatter(x=outliers.index, y=outliers['GOR'], mode='markers', name=chart_label('GOR Outliers', 'قيم GOR الشاذة'), marker=dict(color='#fb7185', symbol='x', size=6)), row=2, col=1)
+    fig.update_yaxes(title_text=chart_label("GOR (scf/STB)", "نسبة الغاز إلى النفط (scf/STB)"), row=2, col=1)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['Np'], mode='lines', name='Cumulative Oil', line=dict(color='#6d9cff', width=2), fill='tozeroy'), row=2, col=2)
-    fig.update_yaxes(title_text="Np (STB)", row=2, col=2)
+    fig.add_trace(go.Scatter(x=p.index, y=p['Np'], mode='lines', name=chart_label('Cumulative Oil', 'النفط التراكمي'), line=dict(color='#6d9cff', width=2), fill='tozeroy'), row=2, col=2)
+    fig.update_yaxes(title_text=chart_label("Np (STB)", "الإنتاج التراكمي (STB)"), row=2, col=2)
     
-    fig.update_layout(height=700, template='sirte', hovermode='x unified', title_text="Performance Diagnostics", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+    fig.update_layout(height=700, template='sirte', hovermode='x unified', title_text=chart_label("Performance Diagnostics", "تشخيص أداء الإنتاج"), showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
     return fig
 
 # ================= 4. HEADER & SIDEBAR =================
 render_sidebar_brand(logo_b64, lang)
 
 with st.sidebar.container():
-    st.markdown('<div class="sr-controls"><div class="sr-controls-title"><span>'
-                + tr("ui.language") + ' · ' + tr("ui.theme") + '</span><i></i></div></div>',
-                unsafe_allow_html=True)
+    html_block('<div class="sr-controls"><div class="sr-controls-title"><span>'
+                + tr("ui.language") + ' · ' + tr("ui.theme") + '</span><i></i></div></div>')
     ctrl_lang, ctrl_theme = st.columns(2)
     lang_key = ctrl_lang.radio(
         tr("ui.language"), list(LANGUAGES.keys()),
@@ -286,7 +291,7 @@ def get_log_template_csv():
     return df_temp.to_csv(index=False).encode('utf-8')
     
 with st.sidebar.expander(tr("side.data"), expanded=True):
-    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.production_group')}</div>", unsafe_allow_html=True)
+    html_block(f"<div class=\"sr-sidebar-section-label\">{tr('side.production_group')}</div>")
     st.download_button(
         label=tr("side.production_template"), data=get_template_csv(),
         file_name="Production_Template.csv", mime="text/csv",
@@ -297,8 +302,8 @@ with st.sidebar.expander(tr("side.data"), expanded=True):
         **doc_kwargs(t("help.upload_production", lang)),
     )
     
-    st.markdown("<div class=\"sr-sidebar-divider\"></div>", unsafe_allow_html=True)
-    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.log_group')}</div>", unsafe_allow_html=True)
+    html_block("<div class=\"sr-sidebar-divider\"></div>")
+    html_block(f"<div class=\"sr-sidebar-section-label\">{tr('side.log_group')}</div>")
     st.download_button(
         label=tr("side.log_template"), data=get_log_template_csv(),
         file_name="WellLog_Template.csv", mime="text/csv",
@@ -313,15 +318,13 @@ with st.sidebar.expander(tr("side.economics"), expanded=False):
     oil_price = st.number_input(tr("side.oil_price"), value=65.0, **doc_kwargs(t("help.economics", lang)))
     opex_monthly = st.number_input(tr("side.opex"), value=15000.0, **doc_kwargs(t("help.economics", lang)))
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
-    st.markdown(
+    html_block(
         f"<div class=\"sr-cutoff\"><span>{tr('side.economic_limit')}</span>"
         f"<strong>{economic_limit:.1f}</strong><small>STB/D</small></div>",
-        unsafe_allow_html=True,
     )
 
-st.sidebar.markdown(
+st.sidebar.html(
     f"<div class=\"sr-sidebar-foot\">Sirte Oil Company<br>{tr('side.footer_dept')}</div>",
-    unsafe_allow_html=True,
 )
 
 # TABS CONFIGURATION (7 TABS)
@@ -377,7 +380,7 @@ with tab_qc:
                                    **doc_kwargs(t("help.qc_gas", lang)))
             action_col = c6
             with action_col:
-                st.markdown("<div class='sr-button-slot'></div>", unsafe_allow_html=True)
+                html_block("<div class='sr-button-slot'></div>")
                 run_qc = st.button(tr("qc.run"), key="run_qc", type="primary",
                                    **doc_kwargs(t("help.qc_run", lang)))
             
@@ -405,10 +408,10 @@ with tab_qc:
                         df_valid, qc_audit = perform_data_qc(df_process, date_col, hrs_col, oil_col, water_col, gas_col)
                         
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card(tr("qc.kpi_calendar"), f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
-                        m2.markdown(metric_card(tr("qc.kpi_shutin"), f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"), unsafe_allow_html=True)
-                        m3.markdown(metric_card(tr("qc.kpi_errors"), f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card(tr("qc.kpi_valid"), f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"), unsafe_allow_html=True)
+                        m1.html(metric_card(tr("qc.kpi_calendar"), f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"))
+                        m2.html(metric_card(tr("qc.kpi_shutin"), f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"))
+                        m3.html(metric_card(tr("qc.kpi_errors"), f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"))
+                        m4.html(metric_card(tr("qc.kpi_valid"), f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"))
                         
                         if not df_valid.empty:
                             p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
@@ -611,12 +614,12 @@ with tab_petro:
                                 # عرض البطاقات الهندسية (Pay Summary Cards)
                                 subsection_title(tr("petro.summary"))
                                 m1, m2, m3, m4, m5, m6 = st.columns(6)
-                                m1.markdown(metric_card(tr("petro.kpi_gross"), f"{gross_thick:.1f}", "ft/m", "#8b949e"), unsafe_allow_html=True)
-                                m2.markdown(metric_card(tr("petro.kpi_netres"), f"{net_res_thick:.1f}", "ft/m", "#6d9cff"), unsafe_allow_html=True)
-                                m3.markdown(metric_card(tr("petro.kpi_netpay"), f"{net_pay_thick:.1f}", "ft/m", "#34d399"), unsafe_allow_html=True)
-                                m4.markdown(metric_card(tr("petro.kpi_ntg"), f"{ntg:.1f}", "%", "#fbbf24"), unsafe_allow_html=True)
-                                m5.markdown(metric_card(tr("petro.kpi_poro"), f"{avg_por:.1f}", "%", "#34d399"), unsafe_allow_html=True)
-                                m6.markdown(metric_card(tr("petro.kpi_sw"), f"{avg_sw:.1f}", "%", "#fb7185"), unsafe_allow_html=True)
+                                m1.html(metric_card(tr("petro.kpi_gross"), f"{gross_thick:.1f}", "ft/m", "#8b949e"))
+                                m2.html(metric_card(tr("petro.kpi_netres"), f"{net_res_thick:.1f}", "ft/m", "#6d9cff"))
+                                m3.html(metric_card(tr("petro.kpi_netpay"), f"{net_pay_thick:.1f}", "ft/m", "#34d399"))
+                                m4.html(metric_card(tr("petro.kpi_ntg"), f"{ntg:.1f}", "%", "#fbbf24"))
+                                m5.html(metric_card(tr("petro.kpi_poro"), f"{avg_por:.1f}", "%", "#34d399"))
+                                m6.html(metric_card(tr("petro.kpi_sw"), f"{avg_sw:.1f}", "%", "#fb7185"))
 
                                 # زر تصدير نتائج التقييم (CSV)
                                 export_cols = [depth_col, gr_col, rt_col, 'VSH', 'PHIT', 'PHIE', 'SW', 'NET_RES', 'NET_PAY']
@@ -632,36 +635,36 @@ with tab_petro:
                                 fig_5 = make_subplots(
                                     rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02,
                                     column_widths=[0.20, 0.18, 0.22, 0.22, 0.18],
-                                    subplot_titles=("GR", "Vshale", "Resistivity (RT)", "Porosity (PHIE)", "Sw & Net Pay")
+                                    subplot_titles=(chart_label("GR", "أشعة غاما (GR)"), chart_label("Vshale", "حجم السجيل"), chart_label("Resistivity (RT)", "المقاومية (RT)"), chart_label("Porosity (PHIE)", "المسامية الفعالة (PHIE)"), chart_label("Sw & Net Pay", "تشبع الماء والصافي المنتج"))
                                 )
 
                                 # Track 1: GR
-                                fig_5.add_trace(go.Scatter(x=df_zone[gr_col], y=df_zone[depth_col], name="GR", line=dict(color="#34d399", width=1.5)), row=1, col=1)
+                                fig_5.add_trace(go.Scatter(x=df_zone[gr_col], y=df_zone[depth_col], name=chart_label("GR", "أشعة غاما (GR)"), line=dict(color="#34d399", width=1.5)), row=1, col=1)
                                 fig_5.add_vline(x=gr_min, line_dash="dot", line_color="yellow", row=1, col=1)
                                 fig_5.add_vline(x=gr_max, line_dash="dot", line_color="gray", row=1, col=1)
 
                                 # Track 2: Vshale
-                                fig_5.add_trace(go.Scatter(x=df_zone['VSH'], y=df_zone[depth_col], name="Vshale", fill='tozerox', fillcolor='rgba(210, 153, 34, 0.3)', line=dict(color="#fbbf24", width=1.5)), row=1, col=2)
+                                fig_5.add_trace(go.Scatter(x=df_zone['VSH'], y=df_zone[depth_col], name=chart_label("Vshale", "حجم السجيل"), fill='tozerox', fillcolor='rgba(210, 153, 34, 0.3)', line=dict(color="#fbbf24", width=1.5)), row=1, col=2)
                                 fig_5.add_vline(x=vsh_cut, line_dash="dash", line_color="#fb7185", row=1, col=2)
                                 fig_5.update_xaxes(range=[0, 1], row=1, col=2)
 
                                 # Track 3: Resistivity (Log)
-                                fig_5.add_trace(go.Scatter(x=df_zone[rt_col], y=df_zone[depth_col], name="RT", line=dict(color="#fb7185", width=1.5)), row=1, col=3)
+                                fig_5.add_trace(go.Scatter(x=df_zone[rt_col], y=df_zone[depth_col], name=chart_label("RT", "المقاومية (RT)"), line=dict(color="#fb7185", width=1.5)), row=1, col=3)
                                 fig_5.update_xaxes(type="log", row=1, col=3)
 
                                 # Track 4: Porosity
-                                fig_5.add_trace(go.Scatter(x=df_zone['PHIT'], y=df_zone[depth_col], name="PHIT", line=dict(color="#8b949e", width=1, dash='dot')), row=1, col=4)
-                                fig_5.add_trace(go.Scatter(x=df_zone['PHIE'], y=df_zone[depth_col], name="PHIE", fill='tozerox', fillcolor='rgba(88, 166, 255, 0.3)', line=dict(color="#6d9cff", width=1.5)), row=1, col=4)
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIT'], y=df_zone[depth_col], name=chart_label("PHIT", "المسامية الكلية (PHIT)"), line=dict(color="#8b949e", width=1, dash='dot')), row=1, col=4)
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIE'], y=df_zone[depth_col], name=chart_label("PHIE", "المسامية الفعالة (PHIE)"), fill='tozerox', fillcolor='rgba(88, 166, 255, 0.3)', line=dict(color="#6d9cff", width=1.5)), row=1, col=4)
                                 fig_5.add_vline(x=por_cut, line_dash="dash", line_color="#fb7185", row=1, col=4)
                                 fig_5.update_xaxes(range=[0.4, 0], row=1, col=4)
 
                                 # Track 5: Sw & Net Pay Flag
-                                fig_5.add_trace(go.Scatter(x=df_zone['SW'], y=df_zone[depth_col], name="Sw", fill='tozerox', fillcolor='rgba(79, 163, 255, 0.35)', line=dict(color="#60a5fa", width=1.5)), row=1, col=5)
-                                fig_5.add_trace(go.Scatter(x=df_zone['NET_PAY'], y=df_zone[depth_col], name="Net Pay Flag", fill='tozerox', fillcolor='rgba(63, 185, 80, 0.45)', line=dict(color="#34d399", width=0.5)), row=1, col=5)
+                                fig_5.add_trace(go.Scatter(x=df_zone['SW'], y=df_zone[depth_col], name=chart_label("Sw", "تشبع الماء (Sw)"), fill='tozerox', fillcolor='rgba(79, 163, 255, 0.35)', line=dict(color="#60a5fa", width=1.5)), row=1, col=5)
+                                fig_5.add_trace(go.Scatter(x=df_zone['NET_PAY'], y=df_zone[depth_col], name=chart_label("Net Pay Flag", "مؤشر الصافي المنتج"), fill='tozerox', fillcolor='rgba(63, 185, 80, 0.45)', line=dict(color="#34d399", width=0.5)), row=1, col=5)
                                 fig_5.add_vline(x=sw_cut, line_dash="dash", line_color="#fb7185", row=1, col=5)
                                 fig_5.update_xaxes(range=[1, 0], row=1, col=5)
 
-                                fig_5.update_yaxes(autorange="reversed", title_text="Depth")
+                                fig_5.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
                                 fig_5.update_layout(height=850, template="sirte", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', legend=dict(orientation="h", y=1.05))
                                 plotly_chart(fig_5)
 
@@ -673,12 +676,12 @@ with tab_petro:
                             if rhob_col != "None" and nphi_col != "None":
                                 fig_nd = go.Figure(data=go.Scatter(
                                     x=df_zone[nphi_col], y=df_zone[rhob_col], mode='markers',
-                                    marker=dict(size=6, color=df_zone[gr_col], colorscale='Viridis', showscale=True, colorbar=dict(title="GR")),
+                                    marker=dict(size=6, color=df_zone[gr_col], colorscale='Viridis', showscale=True, colorbar=dict(title=chart_label("GR", "أشعة غاما (GR)"))),
                                     text=df_zone[depth_col], hovertemplate="NPHI: %{x:.3f}<br>RHOB: %{y:.3f}<br>Depth: %{text}"
                                 ))
-                                fig_nd.update_yaxes(autorange="reversed", title_text="Bulk Density RHOB (g/cc)")
-                                fig_nd.update_xaxes(title_text="Neutron Porosity NPHI (v/v)")
-                                fig_nd.update_layout(title="Neutron-Density Crossplot (Colored by GR)", height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                fig_nd.update_yaxes(autorange="reversed", title_text=chart_label("Bulk Density RHOB (g/cc)", "الكثافة الكلية RHOB (g/cc)"))
+                                fig_nd.update_xaxes(title_text=chart_label("Neutron Porosity NPHI (v/v)", "مسامية النيوترون NPHI (v/v)"))
+                                fig_nd.update_layout(title=chart_label("Neutron-Density Crossplot (Colored by GR)", "مخطط تقاطعي للنيوترون والكثافة (ملوّن بأشعة غاما)"), height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                 plotly_chart(fig_nd)
                             else:
                                 st.info(tr("petro.info_xplot"))
@@ -687,11 +690,11 @@ with tab_petro:
                             # Pickett Plot (Log RT vs Log Porosity proxy or GR vs RT)
                             fig_gr_rt = go.Figure(data=go.Scatter(
                                 x=df_zone[gr_col], y=df_zone[rt_col], mode='markers',
-                                marker=dict(size=6, color=df_zone[depth_col], colorscale='Plasma', showscale=True, colorbar=dict(title="Depth"))
+                                marker=dict(size=6, color=df_zone[depth_col], colorscale='Plasma', showscale=True, colorbar=dict(title=chart_label("Depth", "العمق"))),
                             ))
-                            fig_gr_rt.update_yaxes(type="log", title_text="Resistivity RT (ohm.m)")
-                            fig_gr_rt.update_xaxes(title_text="Gamma Ray GR (API)")
-                            fig_gr_rt.update_layout(title="GR vs Resistivity Diagnostic Plot", height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                            fig_gr_rt.update_yaxes(type="log", title_text=chart_label("Resistivity RT (ohm.m)", "المقاومية RT (ohm·m)"))
+                            fig_gr_rt.update_xaxes(title_text=chart_label("Gamma Ray GR (API)", "أشعة غاما GR (API)"))
+                            fig_gr_rt.update_layout(title=chart_label("GR vs Resistivity Diagnostic Plot", "مخطط تشخيصي لأشعة غاما مقابل المقاومية"), height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                             plotly_chart(fig_gr_rt)
 
                     # ---------------- SUB-TAB 3: MACHINE LEARNING ----------------
@@ -706,7 +709,7 @@ with tab_petro:
 
                         # 1. التنبؤ بسجل مفقود أو تكميل الفجوات (Synthetic Log Prediction)
                         with ml_col1:
-                            st.markdown(f"**{tr('petro.ml1')}**")
+                            html_block(f"**{tr('petro.ml1')}**")
                             avail_curves = [c for c in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if c != "None" and c in df_work.columns]
                             if len(avail_curves) >= 2:
                                 target_curve = st.selectbox(
@@ -735,8 +738,8 @@ with tab_petro:
                                         fig_ml = go.Figure()
                                         fig_ml.add_trace(go.Scatter(x=train_df[target_curve], y=train_df[depth_col], name=f"Actual {target_curve}", line=dict(color="#6d9cff", width=1.5)))
                                         fig_ml.add_trace(go.Scatter(x=valid_pred_rows['Predicted'], y=valid_pred_rows[depth_col], name=f"AI Predicted {target_curve}", line=dict(color="#fb7185", width=1.5, dash='dash')))
-                                        fig_ml.update_yaxes(autorange="reversed", title_text="Depth")
-                                        fig_ml.update_layout(title=f"AI Synthetic Log: {target_curve}", height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                        fig_ml.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
+                                        fig_ml.update_layout(title=chart_label(f"AI Synthetic Log: {target_curve}", f"التسجيل الصناعي الذكي: {target_curve}"), height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                         plotly_chart(fig_ml)
                                     else:
                                         st.warning(tr("petro.ml_rows"))
@@ -745,7 +748,7 @@ with tab_petro:
 
                         # 2. التصنيف الآلي للسحنات (Electrofacies Clustering - KMeans)
                         with ml_col2:
-                            st.markdown(f"**{tr('petro.ml2')}**")
+                            st.html(f"**{tr('petro.ml2')}**")
                             n_facies = st.slider(tr("petro.facies_n"), 2, 6, 4,
                                                  **doc_kwargs(t("help.petro_facies_n", lang)))
                             if st.button(tr("petro.facies_run"), **doc_kwargs(t("help.petro_facies_run", lang))):
@@ -759,10 +762,10 @@ with tab_petro:
                                     
                                     st.success(tr("petro.facies_ok").format(n=f"{len(cluster_df):,}", k=n_facies))
                                     
-                                    fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=("GR Response", "AI Electrofacies"))
-                                    fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name="GR", line=dict(color="#34d399")), row=1, col=1)
-                                    fig_fac.add_trace(go.Bar(x=np.ones(len(cluster_df)), y=cluster_df[depth_col], orientation='h', marker=dict(color=cluster_df['Facies'], colorscale='Turbo'), name="Facies"), row=1, col=2)
-                                    fig_fac.update_yaxes(autorange="reversed", title_text="Depth")
+                                    fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=(chart_label("GR Response", "استجابة أشعة غاما"), chart_label("AI Electrofacies", "السحنات الكهربائية الذكية")))
+                                    fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name=chart_label("GR", "أشعة غاما (GR)"), line=dict(color="#34d399")), row=1, col=1)
+                                    fig_fac.add_trace(go.Bar(x=np.ones(len(cluster_df)), y=cluster_df[depth_col], orientation='h', marker=dict(color=cluster_df['Facies'], colorscale='Turbo'), name=chart_label("Facies", "السحنة")), row=1, col=2)
+                                    fig_fac.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
                                     fig_fac.update_layout(height=500, template="sirte", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                     plotly_chart(fig_fac)
                                 else:
@@ -801,7 +804,7 @@ with tab1:
             plot_type = c3.selectbox(tr("dca.scale"), ["Logarithmic", "Linear"], key="dca_scale",
                                      **doc_kwargs(t("help.dca_scale", lang)))
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown("<br>")
             if st.button(tr("dca.run"), key="run_dca", type="primary",
                          **doc_kwargs(t("help.dca_run", lang))):
                 q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
@@ -824,20 +827,20 @@ with tab1:
                         q_eco = q_forecast[eco_mask]
                         eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
-                        st.markdown("<br>", unsafe_allow_html=True)
+                        html_block("<br>")
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card(tr("dca.kpi_qi"), f"{qi_opt:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-                        m2.markdown(metric_card(tr("dca.kpi_b"), f"{b_opt:.2f}", "", "#34d399"), unsafe_allow_html=True)
-                        m3.markdown(metric_card(tr("dca.kpi_di"), f"{di_opt:.3f}", tr("dca.per_month"), "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card(tr("dca.kpi_eur"), f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"), unsafe_allow_html=True)
+                        m1.html(metric_card(tr("dca.kpi_qi"), f"{qi_opt:.0f}", "STB/D", "#6d9cff"))
+                        m2.html(metric_card(tr("dca.kpi_b"), f"{b_opt:.2f}", "", "#34d399"))
+                        m3.html(metric_card(tr("dca.kpi_di"), f"{di_opt:.3f}", tr("dca.per_month"), "#fbbf24"))
+                        m4.html(metric_card(tr("dca.kpi_eur"), f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"))
                         
                         fig = go.Figure()
-                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name='History', marker=dict(color='#8b949e', size=6)))
-                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name='AI Forecast', line=dict(color='#6d9cff', width=3)))
-                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#fb7185", annotation_text="Economic Limit")
+                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name=chart_label('History', 'تاريخ الإنتاج'), marker=dict(color='#8b949e', size=6)))
+                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name=chart_label('AI Forecast', 'التوقع الذكي'), line=dict(color='#6d9cff', width=3)))
+                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#fb7185", annotation_text=chart_label("Economic Limit", "الحد الاقتصادي"))
                         
                         yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
-                        fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                        fig.update_layout(title=chart_label(f"Decline Curve Analysis - {report_tag}", f"تحليل اضمحلال الإنتاج — {report_tag}"), yaxis_type=yaxis_type, xaxis_title=chart_label("Producing Months", "أشهر الإنتاج"), yaxis_title=chart_label("Oil Rate (STB/D)", "معدل النفط (bbl/d)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                         plotly_chart(fig)
                     except RuntimeError:
                         st.error(tr("dca.err_converge"))
@@ -878,7 +881,7 @@ with tab2:
         poro_ml = st.number_input(tr("mc.ml"), value=15.0, key="p_ml", **doc_kwargs(t("help.mc_input", lang)))
         poro_max = st.number_input(tr("mc.max"), value=20.0, key="p_max", **doc_kwargs(t("help.mc_input", lang)))
         
-    st.markdown("<br>", unsafe_allow_html=True)
+    html_block("<br>")
     c4, c5 = st.columns(2)
     with c4:
         input_group(tr("mc.sw"))
@@ -891,7 +894,7 @@ with tab2:
         boi_ml = st.number_input(tr("mc.ml"), value=1.20, key="b_ml", **doc_kwargs(t("help.mc_input", lang)))
         boi_max = st.number_input(tr("mc.max"), value=1.25, key="b_max", **doc_kwargs(t("help.mc_input", lang)))
     
-    st.markdown("<br>", unsafe_allow_html=True)
+    html_block("<br>")
     if st.button(tr("mc.run"), type="primary", **doc_kwargs(t("help.mc_run", lang))):
         if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
@@ -904,14 +907,14 @@ with tab2:
             ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
             p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            html_block("<br>")
             m1, m2, m3 = st.columns(3)
-            m1.markdown(metric_card(tr("mc.p90"), f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"), unsafe_allow_html=True)
-            m2.markdown(metric_card(tr("mc.p50"), f"{p50/1e6:.2f}", "MMSTB", "#34d399"), unsafe_allow_html=True)
-            m3.markdown(metric_card(tr("mc.p10"), f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"), unsafe_allow_html=True)
+            m1.html(metric_card(tr("mc.p90"), f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"))
+            m2.html(metric_card(tr("mc.p50"), f"{p50/1e6:.2f}", "MMSTB", "#34d399"))
+            m3.html(metric_card(tr("mc.p10"), f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"))
             
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#34d399', opacity=0.8)])
-            fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig2.update_layout(title=chart_label(f"OOIP Probability Distribution - {report_tag}", f"التوزيع الاحتمالي للنفط الأصلي في الموقع — {report_tag}"), xaxis_title=chart_label("OOIP (MMSTB)", "النفط الأصلي في الموقع (MMSTB)"), yaxis_title=chart_label("Frequency", "التكرار"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig2)
         else:
             st.error(tr("mc.err_order"))
@@ -961,10 +964,10 @@ with tab3:
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
         t1, t2, t3, t4 = st.columns(4)
-        t1.markdown(top_metric_pvt(tr("pvt.kpi_pb"), f"{pb:,.0f}"), unsafe_allow_html=True)
-        t2.markdown(top_metric_pvt(tr("pvt.kpi_bo"), f"{bo_pb:.3f}"), unsafe_allow_html=True)
-        t3.markdown(top_metric_pvt(tr("pvt.kpi_mu"), f"{mu_ob:.4f}"), unsafe_allow_html=True)
-        t4.markdown(top_metric_pvt(tr("pvt.kpi_z"), f"{abs(z_res):.4f}"), unsafe_allow_html=True)
+        t1.html(top_metric_pvt(tr("pvt.kpi_pb"), f"{pb:,.0f}"))
+        t2.html(top_metric_pvt(tr("pvt.kpi_bo"), f"{bo_pb:.3f}"))
+        t3.html(top_metric_pvt(tr("pvt.kpi_mu"), f"{mu_ob:.4f}"))
+        t4.html(top_metric_pvt(tr("pvt.kpi_z"), f"{abs(z_res):.4f}"))
         
         p_arr = np.linspace(15, max(p_res, pb + 500), 25)
         rs_arr, bo_arr, mu_arr, z_arr, bg_arr = [], [], [], [], []
@@ -994,27 +997,27 @@ with tab3:
         c_oil1, c_oil2 = st.columns(2)
         with c_oil1:
             fig_rs = go.Figure()
-            fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines+markers', line=dict(color='#f6ad55', width=3), name='Rs'))
-            fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_rs, "Solution gas-oil ratio, Rs (scf/STB)", ""))
+            fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines+markers', line=dict(color='#f6ad55', width=3), name=chart_label('Rs', 'الغاز المذاب (Rs)')))
+            fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_rs, chart_label("Solution gas-oil ratio, Rs (scf/STB)", "نسبة الغاز المذاب إلى النفط Rs (scf/STB)"), ""))
         with c_oil2:
             fig_bo = go.Figure()
-            fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#2dd4bf', width=3), name='Bo'))
-            fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""))
+            fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#2dd4bf', width=3), name=chart_label('Bo', 'معامل الحجم (Bo)')))
+            fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_bo, chart_label("Oil formation volume factor, Bo (bbl/STB)", "معامل حجم النفط Bo (bbl/STB)"), ""))
             
         subsection_title(tr("pvt.sub_gas"))
         c_gas1, c_gas2 = st.columns(2)
         with c_gas1:
             fig_z = go.Figure()
-            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#5b8cff', width=3), name='z'))
-            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_z, "Gas z-factor", ""))
+            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#5b8cff', width=3), name=chart_label('z', 'معامل الانضغاطية (z)')))
+            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_z, chart_label("Gas z-factor", "معامل الانضغاطية للغاز z"), ""))
         with c_gas2:
             fig_bg = go.Figure()
-            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#f472b6', width=3), name='Bg'))
-            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""))
+            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#f472b6', width=3), name=chart_label('Bg', 'معامل حجم الغاز (Bg)')))
+            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_bg, chart_label("Gas formation volume factor, Bg (rcf/scf)", "معامل حجم الغاز Bg (rcf/scf)"), ""))
 
         subsection_title(tr("pvt.sub_table"))
         df_results = pd.DataFrame({
@@ -1064,9 +1067,9 @@ with tab4:
         col_plot, col_data = st.columns([2, 1])
         with col_plot:
             fig3 = go.Figure()
-            fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name='Krw (Water)', line=dict(color='#6d9cff', width=4)))
-            fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name='Krow (Oil)', line=dict(color='#34d399', width=4)))
-            fig3.update_layout(title=f"Relative Permeability Curves - {report_tag}", xaxis_title="Sw", yaxis_title="Kr", xaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), height=450)
+            fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name=chart_label('Krw (Water)', 'نفاذية الماء النسبية (Krw)'), line=dict(color='#6d9cff', width=4)))
+            fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name=chart_label('Krow (Oil)', 'نفاذية النفط النسبية (Krow)'), line=dict(color='#34d399', width=4)))
+            fig3.update_layout(title=chart_label(f"Relative Permeability Curves - {report_tag}", f"منحنيات النفاذية النسبية — {report_tag}"), xaxis_title=chart_label("Sw", "تشبع الماء (Sw)"), yaxis_title=chart_label("Kr", "النفاذية النسبية (Kr)"), xaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', height=450)
             plotly_chart(fig3)
             
         with col_data:
@@ -1106,9 +1109,9 @@ with tab5:
                 pwf_arr = np.linspace(0, pr_v, 20)
                 q_arr = qmax * (1 - 0.2*(pwf_arr/pr_v) - 0.8*(pwf_arr/pr_v)**2)
                 fig_ipr = go.Figure()
-                fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name='Vogel IPR', line=dict(color='#34d399', width=4)))
-                fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name='Test Point', marker=dict(color='#fb7185', size=12)))
-                fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name=chart_label('Vogel IPR', 'منحنى فوغل IPR'), line=dict(color='#34d399', width=4)))
+                fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name=chart_label('Test Point', 'نقطة الاختبار'), marker=dict(color='#fb7185', size=12)))
+                fig_ipr.update_layout(title=chart_label(f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", f"التدفق المفتوح المطلق: {qmax:.0f} STB/D | {report_tag}"), xaxis_title=chart_label("Rate (STB/D)", "المعدل (bbl/d)"), yaxis_title=chart_label("Pwf (psi)", "ضغط قاع البئر (psi)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_ipr)
 
     with st.expander(tr("tk.t2")):
@@ -1130,11 +1133,11 @@ with tab5:
             Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * denom_h)
             Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * np.log(re_j / rw_j))
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            html_block("<br>")
             r1, r2, r3 = st.columns(3)
-            r1.markdown(metric_card(tr("tk.qh"), f"{Qh:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-            r2.markdown(metric_card(tr("tk.qv"), f"{Qv:.0f}", "STB/D", "#8b949e"), unsafe_allow_html=True)
-            r3.markdown(metric_card(tr("tk.multiplier"), f"{Qh/Qv:.1f}x", "", "#34d399"), unsafe_allow_html=True)
+            r1.html(metric_card(tr("tk.qh"), f"{Qh:.0f}", "STB/D", "#6d9cff"))
+            r2.html(metric_card(tr("tk.qv"), f"{Qv:.0f}", "STB/D", "#8b949e"))
+            r3.html(metric_card(tr("tk.multiplier"), f"{Qh/Qv:.1f}x", "", "#34d399"))
 
     with st.expander(tr("tk.t3")):
         n1, n2, n3, n4 = st.columns(4)
@@ -1149,9 +1152,9 @@ with tab5:
             vlp_p = pwh_n + (0.433 * 0.85 * tvd_n) + 0.0001 * (q_arr_n ** 1.8)
             
             fig_nodal = go.Figure()
-            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name='IPR', line=dict(color='#34d399', width=4)))
-            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name='VLP', line=dict(color='#fbbf24', width=4)))
-            fig_nodal.update_layout(title=f"Nodal Analysis - {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pressure (psi)", yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name=chart_label('IPR', 'منحنى IPR'), line=dict(color='#34d399', width=4)))
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name=chart_label('VLP', 'منحنى VLP'), line=dict(color='#fbbf24', width=4)))
+            fig_nodal.update_layout(title=chart_label(f"Nodal Analysis - {report_tag}", f"التحليل العقدي — {report_tag}"), xaxis_title=chart_label("Rate (STB/D)", "المعدل (bbl/d)"), yaxis_title=chart_label("Pressure (psi)", "الضغط (psi)"), yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_nodal)
 
     with st.expander(tr("tk.t4")):
@@ -1174,9 +1177,9 @@ with tab5:
                 ogip = -intercept / slope
                 
                 fig_pz = go.Figure()
-                fig_pz.add_trace(go.Scatter(x=gp_arr, y=p_arr/z_arr, mode='markers', name='Data', marker=dict(size=12, color='#fb7185')))
-                fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name='Trend', line=dict(dash='dash', color='#6d9cff')))
-                fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", xaxis_title="Gp (BSCF)", yaxis_title="P/Z (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                fig_pz.add_trace(go.Scatter(x=gp_arr, y=p_arr/z_arr, mode='markers', name=chart_label('Data', 'البيانات'), marker=dict(size=12, color='#fb7185')))
+                fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name=chart_label('Trend', 'خط الاتجاه'), line=dict(dash='dash', color='#6d9cff')))
+                fig_pz.update_layout(title=chart_label(f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", f"الغاز الأصلي المقدَّر: {ogip:.1f} BSCF | {report_tag}"), xaxis_title=chart_label("Gp (BSCF)", "الغاز المنتج (BSCF)"), yaxis_title=chart_label("P/Z (psi)", "P/Z (psi)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_pz)
             except Exception:
                 st.error(tr("tk.err_data"))
@@ -1204,8 +1207,8 @@ with tab5:
             kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
             fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
             fig_fw = go.Figure()
-            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name='Fractional Flow', line=dict(color='#6d9cff', width=4)))
-            fig_fw.update_layout(title=f"Water Fractional Flow - {report_tag}", xaxis_title="Sw", yaxis_title="Water Cut (fw)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name=chart_label('Fractional Flow', 'التدفق الجزئي'), line=dict(color='#6d9cff', width=4)))
+            fig_fw.update_layout(title=chart_label(f"Water Fractional Flow - {report_tag}", f"التدفق الجزئي للماء — {report_tag}"), xaxis_title=chart_label("Sw", "تشبع الماء (Sw)"), yaxis_title=chart_label("Water Cut (fw)", "نسبة الماء (fw)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_fw)
 
     with st.expander(tr("tk.t8")):

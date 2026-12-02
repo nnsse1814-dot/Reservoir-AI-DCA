@@ -1858,13 +1858,16 @@ html[data-sr-theme="light"] [data-testid="stDataFrameResizable"] {
     border: 1px solid var(--sr-border);
     border-radius: var(--sr-radius-sm);
     overflow: hidden;
-}
-"""
+}"""
 
 
 # ============================================================
-# TRANSLATIONS & HOVER HELP  (الترجمة والشرح)
+# LABELS AND HOVER HELP  (التسميات وشرح التلميحات)
 # ============================================================
+
+
+
+
 LANGUAGES = {"en": "English", "ar": "العربية"}
 
 # Every string the interface can show, in both languages.
@@ -1874,15 +1877,12 @@ STRINGS: dict[str, tuple[str, str]] = {
     "app.brand": ("Sirte Oil Company · Reservoir Atlas", "شركة سرت للنفط · أطلس المكامن"),
     "app.headline_1": ("Sirte Reservoir", "منصة مكامن سرت"),
     "app.headline_2": ("Platform", "المتكاملة"),
-    "app.subtitle": (
-        "Integrated reservoir engineering, petrophysics & production intelligence",
-        "هندسة المكامن والبتروفيزياء وذكاء الإنتاج في منصة واحدة",
-    ),
+"app.subtitle": ("Integrated reservoir engineering, petrophysics & production intelligence", "هندسة المكامن وفيزياء الصخور وتحليل الإنتاج في منصة متكاملة"),
     "app.release": ("Atlas release", "إصدار الأطلس"),
-    "app.ready": ("Workspace ready", "المنصة جاهزة"),
-    "app.stat_workspaces": ("Workspaces", "مساحات عمل"),
-    "app.stat_tools": ("RE tools", "أدوات مكامن"),
-    "app.stat_ai": ("AI analysis", "تحليل ذكي"),
+"app.ready": ("Workspace ready", "النظام جاهز"),
+"app.stat_workspaces": ("Workspaces", "بيئات عمل"),
+"app.stat_tools": ("RE tools", "أدوات مكامن"),
+"app.stat_ai": ("AI analysis", "تحليل ذكي"),
     "app.active_project": ("Active project", "المشروع الحالي"),
     "app.project_data": ("Project data", "بيانات المشروع"),
     "app.footer_dept": ("Reservoir Engineering Department", "دائرة هندسة المكامن"),
@@ -1898,11 +1898,8 @@ STRINGS: dict[str, tuple[str, str]] = {
     "ui.theme": ("Appearance", "المظهر"),
     "ui.theme_dark": ("Night", "ليلي"),
     "ui.theme_light": ("Day", "نهاري"),
-    "ui.help_on": ("Hover help", "الشرح التلقائي"),
-    "ui.help_hint": (
-        "Hover over any control to read a short explanation.",
-        "مرّر مؤشر الفأرة فوق أي عنصر لتظهر لك لمحة مختصرة عن وظيفته.",
-    ),
+"ui.help_on": ("Hover help", "تلميحات الشرح"),
+"ui.help_hint": ("Hover over any control to read a short explanation.", "مرّر المؤشر فوق أي عنصر لعرض شرح موجز لوظيفته."),
     "ui.help_badge": ("Hover help", "لمحة سريعة"),
     "ui.dismiss": ("Hide tip", "إخفاء"),
     "ui.sidebar_project": ("Project explorer", "مستكشف المشروع"),
@@ -1917,35 +1914,29 @@ STRINGS: dict[str, tuple[str, str]] = {
     "side.well_name": ("Well name", "اسم البئر"),
     "side.well_ph": ("e.g. A-12", "مثال: A-12"),
     "side.production_group": ("A · Production data (OFM)", "أ · بيانات الإنتاج (OFM)"),
-    "side.log_group": ("B · Well log data", "ب · بيانات الجس البئري"),
+"side.log_group": ("B · Well log data", "ب · بيانات تسجيل البئر"),
     "side.production_template": ("Production template", "قالب بيانات الإنتاج"),
-    "side.log_template": ("Well log template", "قالب بيانات الجس"),
-    "side.upload_production": ("Upload production file", "ارفع ملف الإنتاج"),
-    "side.upload_log": ("Upload well log file", "ارفع ملف الجس البئري"),
+"side.log_template": ("Well log template", "قالب تسجيل البئر"),
+"side.upload_production": ("Upload production file", "تحميل ملف الإنتاج"),
+"side.upload_log": ("Upload well log file", "تحميل ملف تسجيل البئر"),
     "side.oil_price": ("Oil price ($/bbl)", "سعر النفط ($/برميل)"),
-    "side.opex": ("Well OPEX ($/month)", "مصروف التشغيل الشهري ($/شهر)"),
+"side.opex": ("Well OPEX ($/month)", "نفقات التشغيل الشهرية ($/شهر)"),
     "side.economic_limit": ("Economic limit", "الحد الاقتصادي"),
     "side.footer_dept": ("Reservoir Engineering Department", "دائرة هندسة المكامن"),
 
     # ---------- Workspace names ----------
-    "ws.qc": ("Data QC", "فحص الجودة"),
-    "ws.petro": ("Petrophysics", "البتروفيزياء"),
-    "ws.dca": ("Decline Curve", "منحنى الانحدار"),
+"ws.qc": ("Data QC", "فحص جودة البيانات"),
+"ws.petro": ("Petrophysics", "فيزياء الصخور"),
+"ws.dca": ("Decline Curve", "اضمحلال الإنتاج"),
     "ws.mc": ("Monte Carlo", "مونتي كارلو"),
-    "ws.pvt": ("PVT Studio", "استوديو PVT"),
+"ws.pvt": ("PVT Studio", "خصائص الموائع"),
     "ws.relperm": ("RelPerm", "النفاذية النسبية"),
-    "ws.toolkit": ("RE Toolkit", "صندوق أدوات المكامن"),
+"ws.toolkit": ("RE Toolkit", "حاسبات المكامن"),
 
     # ---------- Workspace 01: QC ----------
     "qc.eyebrow": ("Data quality", "جودة البيانات"),
-    "qc.title": (
-        "Production data QC & surveillance",
-        "فحص جودة الإنتاج ومراقبة الأداء",
-    ),
-    "qc.desc": (
-        "Map production columns, validate operating days, and detect rate and ratio anomalies before analysis.",
-        "اربط أعمدة الإنتاج، وتحقق من أيام التشغيل، واكشف الشواذ في المعدلات والنسب قبل أي تحليل.",
-    ),
+"qc.title": ("Production data QC & surveillance", "مراقبة الإنتاج وفحص جودة البيانات"),
+"qc.desc": ("Map production columns, validate operating days, and detect rate and ratio anomalies before analysis.", "اربط أعمدة بيانات الإنتاج، وتحقّق من أيام التشغيل، واكشف القيم الشاذة في المعدلات والنسب قبل التحليل."),
     "qc.sub_mapping": ("1 · Map OFM data columns", "1 · ربط أعمدة بيانات OFM"),
     "qc.col_date": ("Date", "التاريخ"),
     "qc.col_hrs": ("On-stream hours (optional)", "ساعات التشغيل (اختياري)"),
@@ -1954,17 +1945,14 @@ STRINGS: dict[str, tuple[str, str]] = {
     "qc.col_gas": ("Gas rate (optional)", "معدل الغاز (اختياري)"),
     "qc.run": ("Run QC & diagnostics", "تشغيل الفحص والتشخيص"),
     "qc.kpi_calendar": ("Calendar days", "الأيام التقويمية"),
-    "qc.kpi_shutin": ("Shut-in days", "أيام الإغلاق"),
-    "qc.kpi_errors": ("Filtered errors", "أخطاء مستبعدة"),
-    "qc.kpi_valid": ("Valid days", "أيام صالحة"),
-    "qc.empty_kicker": ("Production workspace", "مساحة الإنتاج"),
+"qc.kpi_shutin": ("Shut-in days", "أيام التوقف"),
+"qc.kpi_errors": ("Filtered errors", "قيم مستبعدة"),
+"qc.kpi_valid": ("Valid days", "أيام إنتاج فعّالة"),
+"qc.empty_kicker": ("Production workspace", "بيئة الإنتاج"),
     "qc.empty_title": ("Start with your production data", "ابدأ ببيانات الإنتاج"),
-    "qc.empty_body": (
-        "Upload an OFM export to validate daily rates, identify shut-ins, and generate a complete surveillance dashboard.",
-        "ارفع ملف OFM للتحقق من المعدلات اليومية، وتحديد فترات الإغلاق، وإنتاج لوحة مراقبة كاملة.",
-    ),
+"qc.empty_body": ("Upload an OFM export to validate daily rates, identify shut-ins, and generate a complete surveillance dashboard.", "حمّل ملفًا مُصدَّرًا من OFM للتحقق من المعدلات اليومية، وتحديد فترات التوقف، وإنتاج لوحة مراقبة متكاملة."),
     "qc.step1": ("Add project details", "أدخل بيانات المشروع"),
-    "qc.step2": ("Upload production file", "ارفع ملف الإنتاج"),
+"qc.step2": ("Upload production file", "حمّل ملف الإنتاج"),
     "qc.step3": ("Run QC diagnostics", "شغّل الفحص"),
     "qc.err_mandatory": (
         "Select a valid date and oil-rate column first.",
@@ -1984,74 +1972,56 @@ STRINGS: dict[str, tuple[str, str]] = {
     ),
 
     # ---------- Workspace 02: Petrophysics ----------
-    "petro.eyebrow": ("Formation evaluation", "تقييم الطبقات"),
-    "petro.title": (
-        "Advanced petrophysics & log intelligence",
-        "بتروفيزياء متقدمة وذكاء الجس البئري",
-    ),
-    "petro.desc": (
-        "Interpret well logs, quantify net pay, explore lithology crossplots, and apply machine-learning facies analysis.",
-        "فسّر الجس البئري، واحسب الصافي المنتج، واستكشف مخططات الصخور، وطبّق تحليل السحنات بالتعلم الآلي.",
-    ),
+"petro.eyebrow": ("Formation evaluation", "تقييم التكوينات"),
+"petro.title": ("Advanced petrophysics & log intelligence", "فيزياء صخور متقدمة وتحليل ذكي لتسجيلات الآبار"),
+"petro.desc": ("Interpret well logs, quantify net pay, explore lithology crossplots, and apply machine-learning facies analysis.", "فسّر تسجيلات الآبار، واحسب السماكة الصافية المنتجة، واستكشف المخططات التقاطعية للصخارية، وطبّق تحليل السحنات بالتعلم الآلي."),
     "petro.sub_mapping": ("1 · Curve mapping", "1 · ربط المنحنيات"),
     "petro.col_depth": ("Depth *", "العمق *"),
-    "petro.col_gr": ("Gamma Ray *", "أشعة جاما *"),
+"petro.col_gr": ("Gamma Ray *", "أشعة غاما *"),
     "petro.col_rt": ("Resistivity *", "المقاومية *"),
-    "petro.col_rhob": ("Density (RHOB)", "الكثافة (RHOB)"),
-    "petro.col_nphi": ("Neutron (NPHI)", "النيوترون (NPHI)"),
-    "petro.col_dt": ("Sonic (DT)", "الصوتي (DT)"),
-    "petro.header_expander": ("Well header & curve metadata", "بيانات رأس البئر والمنحنيات"),
-    "petro.params_expander": (
-        "02   Petrophysical parameters, Archie constants & net-pay cut-offs",
-        "02   معاملات البتروفيزياء وثوابت آرتشي وحدود الصافي المنتج",
-    ),
+"petro.col_rhob": ("Density (RHOB)", "الكثافة الكلية (RHOB)"),
+"petro.col_nphi": ("Neutron (NPHI)", "مسامية النيوترون (NPHI)"),
+"petro.col_dt": ("Sonic (DT)", "زمن العبور الصوتي (DT)"),
+"petro.header_expander": ("Well header & curve metadata", "بيانات رأس البئر ووصف المنحنيات"),
+"petro.params_expander": ("02   Petrophysical parameters, Archie constants & net-pay cut-offs", "02   معاملات فيزياء الصخور وثوابت آرتشي وحدود قطع الصافي المنتج"),
     "petro.run": ("Run comprehensive evaluation", "تشغيل التقييم الشامل"),
-    "petro.tab_eval": ("Formation evaluation & 5-track log", "تقييم الطبقات ومقطع الجس الخماسي"),
-    "petro.tab_xplot": ("Lithology crossplots", "مخططات الصخارية"),
+"petro.tab_eval": ("Formation evaluation & 5-track log", "تقييم التكوينات وسجل المسارات الخمسة"),
+"petro.tab_xplot": ("Lithology crossplots", "المخططات التقاطعية للصخارية"),
     "petro.tab_ml": ("Machine learning", "التعلم الآلي"),
-    "petro.zone": ("Target zone depth interval", "مجال العمق المستهدف"),
-    "petro.summary": ("Reservoir & net-pay summary", "ملخص الخزان والصافي المنتج"),
-    "petro.track": ("5-track composite petrophysical log", "المقطع البتروفيزيائي الخماسي"),
-    "petro.xplot": ("Petrophysical crossplots · lithology & fluid identification", "مخططات بتروفيزيائية · الصخارية وتحديد الموائع"),
-    "petro.ml": ("Machine-learning suite · prediction & electrofacies", "حزمة التعلم الآلي · التنبؤ والسحنات الكهربائية"),
-    "petro.empty_kicker": ("Petrophysics workspace", "مساحة البتروفيزياء"),
-    "petro.empty_title": ("Load a well log to begin", "حمّل جسًا بئريًا للبدء"),
-    "petro.empty_body": (
-        "Upload LAS, CSV, or Excel log data to map curves, evaluate reservoir quality, and generate a five-track interpretation.",
-        "ارفع بيانات LAS أو CSV أو Excel لربط المنحنيات وتقييم جودة الخزان وإنتاج تفسير خماسي المسارات.",
-    ),
-    "petro.step1": ("Upload well log", "ارفع الجس البئري"),
+"petro.zone": ("Target zone depth interval", "المقطع العمقي المستهدف"),
+"petro.summary": ("Reservoir & net-pay summary", "ملخص المكمن والسماكة الصافية المنتجة"),
+"petro.track": ("5-track composite petrophysical log", "السجل المركب ذو المسارات الخمسة"),
+"petro.xplot": ("Petrophysical crossplots · lithology & fluid identification", "مخططات تقاطعية · الصخارية وتحديد الموائع"),
+"petro.ml": ("Machine-learning suite · prediction & electrofacies", "حزمة التعلم الآلي · التنبؤ والسحنات الكهربائية"),
+"petro.empty_kicker": ("Petrophysics workspace", "بيئة فيزياء الصخور"),
+"petro.empty_title": ("Load a well log to begin", "حمّل تسجيل بئر للبدء"),
+"petro.empty_body": ("Upload LAS, CSV, or Excel log data to map curves, evaluate reservoir quality, and generate a five-track interpretation.", "ارفع بيانات تسجيل بصيغة LAS أو CSV أو Excel لربط المنحنيات، وتقييم جودة المكمن، وإنتاج تفسير من خمسة مسارات."),
+"petro.step1": ("Upload well log", "ارفع تسجيل البئر"),
     "petro.step2": ("Map required curves", "اربط المنحنيات المطلوبة"),
-    "petro.step3": ("Run evaluation", "شغّل التقييم"),
+"petro.step3": ("Run evaluation", "شغّل التقييم"),
     "petro.kpi_gross": ("Gross thickness", "السماكة الكلية"),
-    "petro.kpi_netres": ("Net reservoir", "صافي الخزان"),
+"petro.kpi_netres": ("Net reservoir", "صافي المكمن"),
     "petro.kpi_netpay": ("Net pay", "الصافي المنتج"),
-    "petro.kpi_ntg": ("Net-to-gross", "نسبة الصافي/الكلي"),
+"petro.kpi_ntg": ("Net-to-gross", "نسبة الصافي إلى الكلي"),
     "petro.kpi_poro": ("Pay avg porosity", "متوسط مسامية الصافي"),
     "petro.kpi_sw": ("Pay avg Sw", "متوسط تشبع الماء"),
-    "petro.download": ("Download interpreted log results", "تنزيل نتائج التفسير"),
+"petro.download": ("Download interpreted log results", "تنزيل نتائج التفسير البتروفيزيائي"),
 
     # ---------- Workspace 03: DCA ----------
-    "dca.eyebrow": ("Production forecasting", "توقع الإنتاج"),
-    "dca.title": ("AI decline-curve analysis", "تحليل منحنى الانحدار الذكي"),
-    "dca.desc": (
-        "Fit an Arps decline model to production history, forecast future rates, and estimate economic recoverable volume.",
-        "وفّق نموذج انحدار آرپس على تاريخ الإنتاج، وتوقع المعدلات المستقبلية، وقدّر الحجم الاقتصادي القابل للاستخراج.",
-    ),
+"dca.eyebrow": ("Production forecasting", "توقعات الإنتاج"),
+"dca.title": ("AI decline-curve analysis", "تحليل اضمحلال الإنتاج بالذكاء الاصطناعي"),
+"dca.desc": ("Fit an Arps decline model to production history, forecast future rates, and estimate economic recoverable volume.", "وفّق نموذج آربس للاضمحلال على تاريخ الإنتاج، وتوقّع المعدلات المستقبلية، وقدّر الاحتياطي الاقتصادي القابل للاستخراج."),
     "dca.time_col": ("Time / date column", "عمود الزمن / التاريخ"),
-    "dca.rate_col": ("Oil rate column (STB/D)", "عمود معدل النفط (برميل/يوم)"),
+"dca.rate_col": ("Oil rate column (STB/D)", "عمود معدل النفط (STB/D)"),
     "dca.scale": ("Y-axis scale", "مقياس المحور الرأسي"),
     "dca.run": ("Run history matching & forecast", "تشغيل المطابقة والتوقع"),
-    "dca.kpi_qi": ("Initial rate (qi)", "المعدل الابتدائي (qi)"),
-    "dca.kpi_b": ("Decline (b-factor)", "الانحدار (معامل b)"),
-    "dca.kpi_di": ("Decline rate (di)", "معدل الانحدار (di)"),
-    "dca.kpi_eur": ("Economic EUR", "الاحتياطي الاقتصادي"),
-    "dca.empty_kicker": ("Forecasting workspace", "مساحة التوقع"),
+"dca.kpi_qi": ("Initial rate (qi)", "المعدل الابتدائي qi"),
+"dca.kpi_b": ("Decline (b-factor)", "معامل الاضمحلال b"),
+"dca.kpi_di": ("Decline rate (di)", "معدل الاضمحلال di"),
+"dca.kpi_eur": ("Economic EUR", "الاحتياطي الاقتصادي (EUR)"),
+"dca.empty_kicker": ("Forecasting workspace", "بيئة التنبؤ بالإنتاج"),
     "dca.empty_title": ("Build a forecast from production history", "ابنِ توقعًا من تاريخ الإنتاج"),
-    "dca.empty_body": (
-        "Upload time-series production data to run history matching and project the economic life of the well.",
-        "ارفع بيانات إنتاج زمنية لمطابقة التاريخ وتقدير العمر الاقتصادي للبئر.",
-    ),
+"dca.empty_body": ("Upload time-series production data to run history matching and project the economic life of the well.", "ارفع بيانات إنتاج زمنية لإجراء مطابقة تاريخ الإنتاج وتقدير العمر الاقتصادي للبئر."),
     "dca.step1": ("Upload production data", "ارفع بيانات الإنتاج"),
     "dca.step2": ("Select rate column", "اختر عمود المعدل"),
     "dca.step3": ("Run forecast", "شغّل التوقع"),
@@ -2060,56 +2030,47 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dca.err_unreadable": ("The production file could not be read.", "تعذّرت قراءة ملف الإنتاج."),
 
     # ---------- Workspace 04: Monte Carlo ----------
-    "mc.eyebrow": ("Probabilistic volumetrics", "الحجوم الاحتمالية"),
-    "mc.title": ("Monte Carlo OOIP assessment", "تقدير النفط الأصلي بطريقة مونتي كارلو"),
-    "mc.desc": (
-        "Combine uncertainty ranges for reservoir properties and quantify proven, probable, and possible oil in place.",
-        "اجمع مجالات عدم اليقين لخصائص الخزان وقدّر النفط المؤكد والمحتمل والمرجّح في الموقع.",
-    ),
+"mc.eyebrow": ("Probabilistic volumetrics", "تقدير الحجوم الاحتمالي"),
+"mc.title": ("Monte Carlo OOIP assessment", "تقدير النفط الأصلي في الموقع بطريقة مونتي كارلو"),
+"mc.desc": ("Combine uncertainty ranges for reservoir properties and quantify proven, probable, and possible oil in place.", "اجمع مجالات عدم اليقين لخصائص المكمن وقدّر النفط الأصلي في الموقع بمستويات الاحتياطي المؤكد والمحتمل والممكن."),
     "mc.area": ("Area (acres)", "المساحة (فدان)"),
     "mc.thickness": ("Net pay thickness (ft)", "سماكة الصافي المنتج (قدم)"),
     "mc.porosity": ("Porosity (%)", "المسامية (%)"),
     "mc.sw": ("Water saturation, Sw (%)", "تشبع الماء Sw (%)"),
     "mc.boi": ("Formation volume factor, Boi", "معامل حجم التكوين Boi"),
-    "mc.min": ("Min", "أدنى"),
-    "mc.ml": ("Most likely", "الأرجح"),
-    "mc.max": ("Max", "أقصى"),
+"mc.min": ("Min", "الحد الأدنى"),
+"mc.ml": ("Most likely", "القيمة الأرجح"),
+"mc.max": ("Max", "الحد الأقصى"),
     "mc.run": ("Run Monte Carlo simulation", "تشغيل محاكاة مونتي كارلو"),
     "mc.p90": ("P90 (proven)", "P90 (مؤكد)"),
     "mc.p50": ("P50 (probable)", "P50 (محتمل)"),
-    "mc.p10": ("P10 (possible)", "P10 (مرجّح)"),
-    "mc.err_order": (
-        "Each minimum must be ≤ most likely ≤ maximum.",
-        "يجب أن يكون الأدنى ≤ الأرجح ≤ الأقصى لكل متغير.",
-    ),
+"mc.p10": ("P10 (possible)", "P10 (ممكن)"),
+"mc.err_order": ("Each minimum must be ≤ most likely ≤ maximum.", "يجب أن يكون الحد الأدنى ≤ الأرجح ≤ الأقصى لكل متغير."),
 
     # ---------- Workspace 05: PVT ----------
     "pvt.eyebrow": ("Fluid properties", "خصائص الموائع"),
-    "pvt.title": ("PVT correlation studio", "استوديو ارتباطات PVT"),
-    "pvt.desc": (
-        "Calculate black-oil and gas properties against pressure with Standing correlations. Inputs update every chart and table.",
-        "احسب خصائص النفط الأسود والغاز مقابل الضغط بعلاقات ستاندنج. تتحدث كل الرسوم والجداول مع كل إدخال.",
-    ),
-    "pvt.group_reservoir": ("Reservoir", "الخزان"),
+"pvt.title": ("PVT correlation studio", "استوديو خصائص الموائع (PVT)"),
+"pvt.desc": ("Calculate black-oil and gas properties against pressure with Standing correlations. Inputs update every chart and table.", "احسب خصائص النفط الأسود والغاز بدلالة الضغط باستخدام علاقات ستاندنج. تتحدّث كل الرسوم والجداول مع كل إدخال."),
+"pvt.group_reservoir": ("Reservoir", "المكمن"),
     "pvt.group_oil": ("Oil", "النفط"),
     "pvt.group_gas": ("Gas & water", "الغاز والماء"),
-    "pvt.p_res": ("Reservoir pressure (psi)", "ضغط الخزان (psi)"),
-    "pvt.t_res": ("Reservoir temperature (°F)", "حرارة الخزان (°F)"),
+"pvt.p_res": ("Reservoir pressure (psi)", "ضغط المكمن (psi)"),
+"pvt.t_res": ("Reservoir temperature (°F)", "حرارة المكمن (°F)"),
     "pvt.api": ("Oil gravity (°API)", "كثافة النفط (°API)"),
-    "pvt.rsi": ("Initial GOR, Rsi (scf/STB)", "نسبة الغاز المذاب Rsi (scf/STB)"),
-    "pvt.yg": ("Gas gravity (air = 1)", "كثافة الغاز (الهواء = 1)"),
+"pvt.rsi": ("Initial GOR, Rsi (scf/STB)", "نسبة الغاز المذاب الابتدائية Rsi (scf/STB)"),
+"pvt.yg": ("Gas gravity (air = 1)", "الثقل النوعي للغاز (الهواء = 1)"),
     "pvt.co2": ("CO₂ (%)", "ثاني أكسيد الكربون (%)"),
     "pvt.n2": ("N₂ (%)", "النيتروجين (%)"),
     "pvt.h2s": ("H₂S (ppm)", "كبريتيد الهيدروجين (ppm)"),
-    "pvt.water_cut": ("Water cut (%)", "نسبة الماء (%)"),
-    "pvt.kpi_pb": ("Bubble point, Pb (psi)", "ضغط الفقاعة Pb (psi)"),
+"pvt.water_cut": ("Water cut (%)", "نسبة الماء المنتج (%)"),
+"pvt.kpi_pb": ("Bubble point, Pb (psi)", "ضغط نقطة الفقاعة Pb (psi)"),
     "pvt.kpi_bo": ("Bo at Pb (bbl/STB)", "معامل الحجم Bo عند Pb"),
     "pvt.kpi_mu": ("Oil viscosity at Pb (cP)", "لزوجة النفط عند Pb (cP)"),
-    "pvt.kpi_z": ("z at reservoir pressure", "معامل z عند ضغط الخزان"),
+"pvt.kpi_z": ("z at reservoir pressure", "معامل الانضغاطية z عند ضغط المكمن"),
     "pvt.sub_oil": ("Oil properties", "خصائص النفط"),
     "pvt.sub_gas": ("Gas properties", "خصائص الغاز"),
     "pvt.sub_table": ("Results table", "جدول النتائج"),
-    "pvt.download": ("Download PVT CSV", "تنزيل جدول PVT"),
+"pvt.download": ("Download PVT CSV", "تنزيل جدول PVT (CSV)"),
     "pvt.download_help": (
         "Download the PVT table for reservoir simulation",
         "تنزيل جدول PVT لاستخدامه في محاكاة المكمن",
@@ -2117,90 +2078,72 @@ STRINGS: dict[str, tuple[str, str]] = {
 
     # ---------- Workspace 06: RelPerm ----------
     "relperm.eyebrow": ("Rock-fluid properties", "خصائص الصخر والمائع"),
-    "relperm.title": ("Corey relative permeability", "النفاذية النسبية لكوري"),
-    "relperm.desc": (
-        "Generate drainage relative-permeability curves and export a simulation-ready ECLIPSE SWOF table.",
-        "أنشئ منحنيات النفاذية النسبية للصرف وصدّر جدول SWOF جاهزًا لمحاكي ECLIPSE.",
-    ),
-    "relperm.swc": ("Connate water, Swc", "تشبع الماء الكوناتي Swc"),
+"relperm.title": ("Corey relative permeability", "النفاذية النسبية وفق نموذج كوري"),
+"relperm.desc": ("Generate drainage relative-permeability curves and export a simulation-ready ECLIPSE SWOF table.", "أنشئ منحنيات النفاذية النسبية للصرف، وصدّر جدول SWOF جاهزًا لمحاكي ECLIPSE."),
+"relperm.swc": ("Connate water, Swc", "الماء الكوناتي Swc"),
     "relperm.sor": ("Residual oil, Sorw", "النفط المتبقي Sorw"),
-    "relperm.nw": ("Water exponent, nw", "أس الماء nw"),
-    "relperm.no": ("Oil exponent, no", "أس النفط no"),
+"relperm.nw": ("Water exponent, nw", "أس منحنى الماء nw"),
+"relperm.no": ("Oil exponent, no", "أس منحنى النفط no"),
     "relperm.swof": ("ECLIPSE SWOF table", "جدول SWOF لإكليبس"),
-    "relperm.download": ("Download SWOF CSV", "تنزيل جدول SWOF"),
-    "relperm.download_help": (
-        "Download the SWOF table for reservoir simulation",
-        "تنزيل جدول SWOF لاستخدامه في محاكاة المكمن",
-    ),
+"relperm.download": ("Download SWOF CSV", "تنزيل جدول SWOF (CSV)"),
+"relperm.download_help": ("Download the SWOF table for reservoir simulation", "تنزيل جدول SWOF لاستخدامه في محاكاة المكمن"),
     "relperm.err": (
         "Swc + Sorw must stay below 1.0.",
         "يجب أن يكون Swc + Sorw أقل من 1.0.",
     ),
 
     # ---------- Workspace 07: Toolkit ----------
-    "tk.eyebrow": ("Engineering utilities", "أدوات هندسية"),
-    "tk.title": ("Reservoir engineering toolkit", "صندوق أدوات هندسة المكامن"),
+"tk.eyebrow": ("Engineering utilities", "حاسبات هندسية"),
+"tk.title": ("Reservoir engineering toolkit", "حزمة حاسبات هندسة المكامن"),
     "tk.desc": (
         "A focused collection of inflow, material-balance, well-test, and fluid-property calculators.",
         "مجموعة مركّزة من حاسبات التدفق الداخل، وموازنة المواد، واختبار الآبار، وخصائص الموائع.",
     ),
-    "tk.t1": ("Two-phase IPR · Vogel", "IPR ثنائي الطور · ڤوجل"),
+"tk.t1": ("Two-phase IPR · Vogel", "منحنى IPR ثنائي الطور · فوغل"),
     "tk.t2": ("Horizontal well productivity · Joshi", "إنتاجية البئر الأفقي · جوشي"),
-    "tk.t3": ("Nodal analysis · IPR/VLP", "تحليل نودي · IPR/VLP"),
+"tk.t3": ("Nodal analysis · IPR/VLP", "التحليل العقدي · IPR/VLP"),
     "tk.t4": ("Water coning · critical rate", "مخروط الماء · المعدل الحرج"),
     "tk.t5": ("Gas material balance · P/Z", "موازنة مواد الغاز · P/Z"),
-    "tk.t6": ("Horner build-up test", "اختبار بناء الضغط · هورنر"),
+"tk.t6": ("Horner build-up test", "اختبار استرجاع الضغط · هورنر"),
     "tk.t7": ("Fractional flow · waterflood", "التدفق الجزئي · الإغراق المائي"),
     "tk.t8": ("Radial flow · Darcy", "التدفق الشعاعي · دارسي"),
-    "tk.t9": ("Productivity index & AOF", "معامل الإنتاجية AOF"),
-    "tk.t10": ("Gas initially in place", "الغاز الأصلي في الموقع"),
-    "tk.t11": ("API ↔ specific gravity", "API ↔ الكثافة النوعية"),
+"tk.t9": ("Productivity index & AOF", "معامل الإنتاجية والتدفق المفتوح المطلق (AOF)"),
+"tk.t10": ("Gas initially in place", "الغاز الأصلي في الموقع (GIIP)"),
+"tk.t11": ("API ↔ specific gravity", "التحويل بين °API والثقل النوعي"),
 
     # ---------- Help content ----------
     "help.project": (
         "Name the field and well so every result, chart and export carries the correct label.",
         "اكتب اسم الحقل والبئر ليظهران على كل نتيجة ورسم وتقرير تُصدّره.",
     ),
-    "help.upload_production": (
-        "Daily production table (OFM export): date, on-stream hours, oil, water and gas rates. CSV or Excel.",
-        "جدول إنتاج يومي (تصدير OFM): التاريخ، ساعات التشغيل، معدلات النفط والماء والغاز. CSV أو Excel.",
-    ),
-    "help.upload_log": (
-        "Well log curves (LAS, CSV or Excel): depth, gamma ray, resistivity, and optional density, neutron and sonic.",
-        "منحنيات الجس البئري (LAS أو CSV أو Excel): العمق، جاما، المقاومية، واختياريًا الكثافة والنيوترون والصوتي.",
-    ),
-    "help.economics": (
-        "Oil price and monthly operating cost set the economic limit that ends the forecast life.",
-        "سعر النفط والمصروف الشهري يحددان الحد الاقتصادي الذي تنتهي عنده حياة التوقع.",
-    ),
+"help.upload_production": ("Daily production table (OFM export): date, on-stream hours, oil, water and gas rates. CSV or Excel.", "جدول إنتاج يومي (تصدير OFM): التاريخ، ساعات التشغيل، معدلات النفط والماء والغاز. بصيغة CSV أو Excel."),
+"help.upload_log": ("Well log curves (LAS, CSV or Excel): depth, gamma ray, resistivity, and optional density, neutron and sonic.", "منحنيات تسجيل البئر (LAS أو CSV أو Excel): العمق، أشعة غاما، المقاومية، واختياريًا الكثافة والنيوترون والصوتي."),
+"help.economics": ("Oil price and monthly operating cost set the economic limit that ends the forecast life.", "سعر النفط ونفقات التشغيل الشهرية يحددان الحد الاقتصادي الذي ينتهي عنده العمر الاقتصادي للتوقع."),
     "help.qc_date": ("Column holding the production date. Required.", "العمود الذي يحمل تاريخ الإنتاج. مطلوب."),
     "help.qc_hours": (
         "Hours the well actually flowed. Left blank, every day is assumed to be 24 hours.",
         "عدد الساعات التي أنتج فيها البئر فعلًا. إن تُرك فارغًا يُفترض 24 ساعة لكل يوم.",
     ),
     "help.qc_oil": ("Oil rate column, normalized to a full day using on-stream hours.", "عمود معدل النفط، يُعاد تنسيبه إلى يوم كامل بحسب ساعات التشغيل."),
-    "help.qc_water": ("Optional water rate, used for water cut and WOR.", "معدل الماء اختياريًا، يُستخدم لحساب نسبة الماء و WOR."),
-    "help.qc_gas": ("Optional gas rate, used for the gas-oil ratio.", "معدل الغاز اختياريًا، يُستخدم لحساب نسبة الغاز إلى النفط."),
+"help.qc_water": ("Optional water rate, used for water cut and WOR.", "معدل الماء اختياريًا، يُستخدم لحساب نسبة الماء ونسبة الماء إلى النفط (WOR)."),
+"help.qc_gas": ("Optional gas rate, used for the gas-oil ratio.", "معدل الغاز اختياريًا، يُستخدم لحساب نسبة الغاز إلى النفط (GOR)."),
     "help.qc_run": (
         "Filters shut-ins, negative and partial days, then draws the surveillance dashboard.",
         "يستبعد أيام الإغلاق والقيم السالبة والأيام الجزئية، ثم يرسم لوحة المراقبة.",
     ),
     "help.petro_depth": ("Depth column in feet or metres; must increase downward.", "عمود العمق بالقدم أو المتر؛ يجب أن يتزايد مع العمق."),
-    "help.petro_gr": ("Gamma ray, used for shale volume and lithology.", "أشعة جاما، تُستخدم لحساب حجم الطفل والصخارية."),
+"help.petro_gr": ("Gamma ray, used for shale volume and lithology.", "أشعة غاما، تُستخدم لحساب حجم السجيل وتحديد الصخارية."),
     "help.petro_rt": ("Deep resistivity, used for water saturation with Archie.", "المقاومية العميقة، تُستخدم لتشبع الماء بمعادلة آرتشي."),
     "help.petro_rhob": ("Bulk density log, used for density porosity.", "جس الكثافة الحجمية، يُستخدم لمسامية الكثافة."),
     "help.petro_nphi": ("Neutron porosity log, combined with density for lithology.", "جس مسامية النيوترون، يُدمج مع الكثافة لتحديد الصخارية."),
     "help.petro_dt": ("Sonic transit time, used for the Wyllie porosity.", "زمن عبور الموجة الصوتية، يُستخدم لمسامية ويلي."),
-    "help.petro_params": (
-        "Archie constants and cut-offs decide which intervals count as net reservoir and net pay.",
-        "ثوابت آرتشي وحدود القطع تحدد المقاطع التي تُعد خزانًا صافيًا وصافيًا منتجًا.",
-    ),
-    "help.petro_run": ("Computes Vshale, porosity, Sw, net pay and the five-track log.", "يحسب حجم الطفل والمسامية والتشبع والصافي المنتج والمقطع الخماسي."),
+"help.petro_params": ("Archie constants and cut-offs decide which intervals count as net reservoir and net pay.", "ثوابت آرتشي وحدود القطع تحدد المقاطع التي تُحتسب صافي مكمن وصافي منتج."),
+"help.petro_run": ("Computes Vshale, porosity, Sw, net pay and the five-track log.", "يحسب حجم السجيل والمسامية وتشبع الماء والسماكة الصافية المنتجة والسجل ذا المسارات الخمسة."),
     "help.petro_zone": ("Restrict the evaluation to the interval of interest.", "احصر التقييم في المقطع محل الاهتمام."),
     "help.dca_time": ("Column with the production date or time step.", "العمود الذي يحمل تاريخ الإنتاج أو رقم الخطوة الزمنية."),
     "help.dca_rate": ("Oil rate column used to fit the decline.", "عمود معدل النفط المستخدم في توفيق منحنى الانحدار."),
     "help.dca_scale": ("Log scale makes the exponential tail easier to judge.", "المقياس اللوغاريتمي يسهّل الحكم على ذيل الانحدار."),
-    "help.dca_run": ("Fits the Arps model and projects rates to the economic limit.", "يوفّق نموذج آرپس ويسقط المعدلات حتى الحد الاقتصادي."),
+"help.dca_run": ("Fits the Arps model and projects rates to the economic limit.", "يوفّق نموذج آربس ويُسقط المعدلات حتى الوصول إلى الحد الاقتصادي."),
     "help.mc_input": (
         "Triangular distribution described by a minimum, a most-likely and a maximum value.",
         "توزيع مثلثي يوصف بقيمة دنيا وأرجح وقصوى.",
@@ -2214,7 +2157,7 @@ STRINGS: dict[str, tuple[str, str]] = {
     "help.pvt_water_cut": ("Produced water percentage, used for the composite fluid properties.", "نسبة الماء المنتج، تُستخدم لخصائص المائع المركّب."),
     "help.relperm_swc": ("Water saturation held in the pores at irreducible conditions.", "تشبع الماء المحتجز في المسام عند الحالة غير القابلة للتصريف."),
     "help.relperm_sor": ("Oil left behind after waterflooding.", "النفط المتبقي بعد الإغراق المائي."),
-    "help.relperm_nw": ("Corey exponent shaping the water curve; higher is more oil-wet.", "أس كوري الذي يحدد شكل منحنى الماء؛ الأعلى يعني صخرًا أكثر نفطية."),
+"help.relperm_nw": ("Corey exponent shaping the water curve; higher is more oil-wet.", "أس كوري الذي يحدد شكل منحنى الماء؛ كلما زاد زاد ميل الصخر للنفط."),
     "help.relperm_no": ("Corey exponent shaping the oil curve.", "أس كوري الذي يحدد شكل منحنى النفط."),
     "help.tk_vogel": ("Predicts inflow for a solution-gas-drive well below bubble point.", "يتوقع التدفق الداخل لبئر بدفع الغاز المذاب تحت ضغط الفقاعة."),
     "help.tk_joshi": ("Steady-state productivity of a horizontal well.", "الإنتاجية المستقرة لبئر أفقي."),
@@ -2234,26 +2177,23 @@ STRINGS: dict[str, tuple[str, str]] = {
     # ---------- Added labels (v2.1) ----------
     "title": ("Sirte Reservoir Atlas", "أطلس مكامن سرت"),
     "petro.err_zone": ("The selected depth interval has no valid data.", "المقطع المحدد لا يحتوي بيانات صالحة."),
-    "petro.info_porosity": (
-        "No porosity log found; porosity is estimated from a clean-sand baseline.",
-        "لا يوجد جس مسامية؛ تُقدَّر المسامية من خط أساس للرمل النظيف.",
-    ),
+"petro.info_porosity": ("No porosity log found; porosity is estimated from a clean-sand baseline.", "لا يوجد تسجيل مسامية؛ تُقدَّر المسامية من خط أساس للحجر الرملي النظيف."),
     "petro.info_xplot": (
         "Map both density (RHOB) and neutron (NPHI) to unlock the neutron-density crossplot.",
         "اربط الكثافة (RHOB) والنيوترون (NPHI) لفتح مخطط النيوترون-كثافة.",
     ),
-    "petro.ml1": ("01 · Synthetic log prediction · Random Forest", "01 · تنبؤ الجس الصناعي · غابة عشوائية"),
-    "petro.ml2": ("02 · Electrofacies clustering · K-Means", "02 · تصنيف السحنات الكهربائية · K-Means"),
-    "petro.ml_target": ("Target curve to predict / fill gaps", "المنحنى المستهدف للتنبؤ أو ملء الفراغات"),
-    "petro.ml_train": ("Train model & predict curve", "درّب النموذج وتوقّع المنحنى"),
+"petro.ml1": ("01 · Synthetic log prediction · Random Forest", "01 · التنبؤ بالتسجيل الصناعي · الغابة العشوائية"),
+"petro.ml2": ("02 · Electrofacies clustering · K-Means", "02 · تصنيف السحنات الكهربائية · K-Means"),
+"petro.ml_target": ("Target curve to predict / fill gaps", "المنحنى المستهدف للتنبؤ أو سدّ الفجوات"),
+"petro.ml_train": ("Train model & predict curve", "تدريب النموذج والتنبؤ بالمنحنى"),
     "petro.ml_ok": ("Model trained. Training accuracy", "تم تدريب النموذج. دقة التدريب"),
     "petro.ml_rows": ("Not enough overlapping valid rows to train the model.", "الصفوف الصالحة المتداخلة غير كافية لتدريب النموذج."),
-    "petro.ml_curves": ("Map at least two valid curves to use log prediction.", "اربط منحنيين صالحين على الأقل لاستخدام تنبؤ الجس."),
+"petro.ml_curves": ("Map at least two valid curves to use log prediction.", "اربط منحنيين صالحين على الأقل لاستخدام التنبؤ بالتسجيل."),
     "petro.facies_n": ("Number of electrofacies (clusters)", "عدد السحنات الكهربائية (العناقيد)"),
     "petro.facies_run": ("Classify electrofacies", "صنّف السحنات"),
     "petro.facies_ok": ("Classified {n} depth points into {k} electrofacies.", "صُنّفت {n} نقطة عمق إلى {k} سحنة كهربائية."),
     "petro.facies_rows": ("Not enough depth points for clustering.", "نقاط العمق غير كافية للتجميع."),
-    "petro.map_warn": ("Map depth, gamma ray and resistivity first.", "اربط العمق وأشعة جاما والمقاومية أولاً."),
+"petro.map_warn": ("Map depth, gamma ray and resistivity first.", "اربط العمق وأشعة غاما والمقاومية أولًا."),
     "help.petro_ml_target": (
         "Curve the model will learn to predict, using the other curves as inputs.",
         "المنحنى الذي سيتعلم النموذج التنبؤ به باستخدام المنحنيات الأخرى كمدخلات.",
@@ -2270,43 +2210,33 @@ STRINGS: dict[str, tuple[str, str]] = {
         "Groups depth points with similar log response into electrofacies.",
         "يجمع نقاط العمق المتشابهة في استجابة الجس إلى سحنات كهربائية.",
     ),
-
-    "help.petro_rho_ma": (
-        "Grain density: 2.65 sandstone, 2.71 limestone, 2.87 dolomite.",
-        "كثافة الحبيبات: 2.65 للرمل، 2.71 للحجر الجيري، 2.87 للدولومايت.",
-    ),
+"help.petro_rho_ma": ("Grain density: 2.65 sandstone, 2.71 limestone, 2.87 dolomite.", "كثافة الحبيبات: 2.65 للحجر الرملي، 2.71 للحجر الجيري، 2.87 للدولومايت."),
     "help.petro_rho_fl": ("Density of the fluid filling the pores, usually 1.0 for water.", "كثافة المائع في المسام، عادة 1.0 للماء."),
     "help.petro_rw": ("Resistivity of the formation water at reservoir temperature.", "مقاومية ماء التكوين عند حرارة الخزان."),
-    "help.petro_archie": (
-        "Archie parameters: a is tortuosity, m cementation, n saturation. Defaults suit clean sandstone.",
-        "ثوابت آرتشي: a التعوج، m السمنتة، n التشبع. القيم الافتراضية مناسبة للرمل النظيف.",
-    ),
-    "help.petro_cutoffs": (
-        "Intervals outside these cut-offs are excluded from net reservoir and net pay.",
-        "تُستبعد المقاطع الخارجة عن هذه الحدود من صافي الخزان والصافي المنتج.",
-    ),
+"help.petro_archie": ("Archie parameters: a is tortuosity, m cementation, n saturation. Defaults suit clean sandstone.", "ثوابت آرتشي: a معامل التعوج، m أس التلاحم، n أس التشبع. القيم الافتراضية مناسبة للحجر الرملي النظيف."),
+"help.petro_cutoffs": ("Intervals outside these cut-offs are excluded from net reservoir and net pay.", "تُستبعد المقاطع الخارجة عن حدود القطع هذه من صافي المكمن والصافي المنتج."),
     "petro.err_requirements": (
         "Petrophysics libraries are missing. Install `petrolib`, `lasio` and `scikit-learn` from requirements.txt.",
         "مكتبات البتروفيزياء غير مثبّتة. ثبّت `petrolib` و`lasio` و`scikit-learn` من ملف المتطلبات.",
     ),
 
     # ---------- Toolkit labels ----------
-    "tk.pr": ("Reservoir pressure, Pr (psi)", "ضغط الخزان Pr (psi)"),
-    "tk.pr_psi": ("Reservoir pressure (psi)", "ضغط الخزان (psi)"),
-    "tk.pb": ("Bubble point, Pb (psi)", "ضغط الفقاعة Pb (psi)"),
+"tk.pr": ("Reservoir pressure, Pr (psi)", "ضغط المكمن Pr (psi)"),
+"tk.pr_psi": ("Reservoir pressure (psi)", "ضغط المكمن (psi)"),
+"tk.pb": ("Bubble point, Pb (psi)", "ضغط نقطة الفقاعة Pb (psi)"),
     "tk.test_rate": ("Test rate (STB/D)", "معدل الاختبار (برميل/يوم)"),
-    "tk.pwf": ("Test Pwf (psi)", "ضغط قاع البئر في الاختبار (psi)"),
+"tk.pwf": ("Test Pwf (psi)", "ضغط قاع البئر أثناء الاختبار (psi)"),
     "tk.fbhp": ("Flowing bottom-hole pressure (psi)", "ضغط قاع البئر المتدفق (psi)"),
     "tk.pwf_bh": ("Bottom-hole pressure (psi)", "ضغط قاع البئر (psi)"),
     "tk.kh": ("Horizontal permeability (md)", "النفاذية الأفقية (md)"),
     "tk.kv": ("Vertical permeability (md)", "النفاذية الرأسية (md)"),
     "tk.perm": ("Permeability (md)", "النفاذية (md)"),
-    "tk.height": ("Reservoir height (ft)", "سماكة الخزان (قدم)"),
-    "tk.h_length": ("Horizontal length (ft)", "الطول الأفقي (قدم)"),
+"tk.height": ("Reservoir height (ft)", "سماكة المكمن (قدم)"),
+"tk.h_length": ("Horizontal length (ft)", "الطول الأفقي للبئر (قدم)"),
     "tk.re": ("Drainage radius (ft)", "نصف قطر الصرف (قدم)"),
     "tk.rw": ("Wellbore radius (ft)", "نصف قطر البئر (قدم)"),
     "tk.visc": ("Viscosity (cP)", "اللزوجة (cP)"),
-    "tk.drawdown": ("Drawdown dP (psi)", "الهبوط في الضغط dP (psi)"),
+"tk.drawdown": ("Drawdown dP (psi)", "انخفاض الضغط dP (psi)"),
     "tk.pi": ("Productivity index, J", "معامل الإنتاجية J"),
     "tk.thp": ("Tubing head pressure (psi)", "ضغط رأس الأنابيب (psi)"),
     "tk.tvd": ("True vertical depth (ft)", "العمق الرأسي الحقيقي (قدم)"),
@@ -2316,21 +2246,21 @@ STRINGS: dict[str, tuple[str, str]] = {
     "tk.rate": ("Flow rate (STB/D)", "معدل التدفق (برميل/يوم)"),
     "tk.bo": ("Formation volume factor, Bo", "معامل حجم التكوين Bo"),
     "tk.bo_rb": ("Bo (rb/STB)", "Bo (rb/STB)"),
-    "tk.net_pay": ("Net pay (ft)", "الصافي المنتج (قدم)"),
-    "tk.slope": ("Horner slope m (psi/cycle)", "ميل هورنر m (psi/دورة)"),
+"tk.net_pay": ("Net pay (ft)", "السماكة الصافية المنتجة (قدم)"),
+"tk.slope": ("Horner slope m (psi/cycle)", "ميل خط هورنر m (psi/دورة)"),
     "tk.p1hr": ("Pressure at 1 hour (psi)", "الضغط عند ساعة واحدة (psi)"),
     "tk.mu_oil": ("Oil viscosity (cP)", "لزوجة النفط (cP)"),
     "tk.mu_water": ("Water viscosity (cP)", "لزوجة الماء (cP)"),
-    "tk.skin": ("Skin factor", "عامل القشرة"),
+"tk.skin": ("Skin factor", "معامل القشرة (Skin)"),
     "tk.area": ("Area (acres)", "المساحة (فدان)"),
     "tk.thick_ft": ("Thickness (ft)", "السماكة (قدم)"),
     "tk.poro": ("Porosity (%)", "المسامية (%)"),
     "tk.sw": ("Water saturation (%)", "تشبع الماء (%)"),
     "tk.bgi": ("Bgi (rcf/scf)", "Bgi (rcf/scf)"),
     "tk.api": ("Oil gravity (°API)", "كثافة النفط (°API)"),
-    "tk.run_vogel": ("Generate IPR curve", "أنشئ منحنى IPR"),
+"tk.run_vogel": ("Generate IPR curve", "إنشاء منحنى IPR"),
     "tk.run_joshi": ("Calculate flow rates", "احسب معدلات التدفق"),
-    "tk.run_nodal": ("Plot nodal analysis", "ارسم التحليل النودي"),
+"tk.run_nodal": ("Plot nodal analysis", "إنشاء التحليل العقدي"),
     "tk.run_cone": ("Calculate critical rate", "احسب المعدل الحرج"),
     "tk.run_pz": ("Calculate OGIP", "احسب الغاز الأصلي"),
     "tk.run_horner": ("Calculate permeability", "احسب النفاذية"),
@@ -2349,17 +2279,17 @@ STRINGS: dict[str, tuple[str, str]] = {
     "dca.per_month": ("/mo", "/شهر"),
 
     # ---------- Petrophysics parameters ----------
-    "petro.vsh_method": ("Vshale method", "طريقة حساب حجم الطفل"),
+"petro.vsh_method": ("Vshale method", "طريقة حساب حجم السجيل (Vsh)"),
     "petro.por_method": ("Porosity method", "طريقة حساب المسامية"),
-    "petro.rho_ma": ("Matrix density (g/cc)", "كثافة المادة الصلبة (g/cc)"),
-    "petro.rho_fl": ("Fluid density (g/cc)", "كثافة المائع (g/cc)"),
-    "petro.rw": ("Water resistivity, Rw (ohm.m)", "مقاومية الماء Rw (أوم.متر)"),
+"petro.rho_ma": ("Matrix density (g/cc)", "كثافة الحبيبات (g/cc)"),
+"petro.rho_fl": ("Fluid density (g/cc)", "كثافة المائع المسامي (g/cc)"),
+"petro.rw": ("Water resistivity, Rw (ohm.m)", "مقاومية ماء التكوين Rw (ohm·m)"),
     "petro.archie_a": ("Tortuosity factor, a", "معامل التعوج a"),
-    "petro.archie_m": ("Cementation exponent, m", "أس السمنتة m"),
+"petro.archie_m": ("Cementation exponent, m", "أس التلاحم m"),
     "petro.archie_n": ("Saturation exponent, n", "أس التشبع n"),
-    "petro.cut_vsh": ("Max Vshale cut-off", "أقصى حد لحجم الطفل"),
-    "petro.cut_poro": ("Min porosity cut-off", "أدنى حد للمسامية"),
-    "petro.cut_sw": ("Max Sw cut-off", "أقصى حد لتشبع الماء"),
+"petro.cut_vsh": ("Max Vshale cut-off", "حد القطع الأعلى لحجم السجيل"),
+"petro.cut_poro": ("Min porosity cut-off", "حد القطع الأدنى للمسامية"),
+"petro.cut_sw": ("Max Sw cut-off", "حد القطع الأعلى لتشبع الماء"),
 }
 
 
@@ -2379,10 +2309,14 @@ def doc_attr(text: str, lang: str) -> str:
     """Escape a tooltip for use inside a ``data-doc`` attribute."""
     return escape(text, quote=True)
 
-
 # ============================================================
 # UI COMPONENTS  (مكوّنات الواجهة)
 # ============================================================
+
+
+
+
+
 APP_ROOT = Path(__file__).resolve().parent
 THEME_SLOT = "sr-theme-style"
 
@@ -2392,10 +2326,23 @@ def _sanitize_style(css: str) -> str:
     return css.replace("</style", "<\\/style")
 
 
+def html_block(body: str) -> None:
+    """Render a complete HTML fragment without sending it through Markdown.
+
+    ``st.markdown`` parses its body as Markdown first. Streamlit dedents the
+    text, so any wrapped line that is indented by four spaces or more becomes a
+    Markdown code block: the browser then shows the markup as grey text with
+    literal ``<svg>`` tags. ``st.html`` sanitises and injects the same fragment
+    as real HTML, so every component below uses it instead.
+    """
+    st.html(body)
+
+
 def load_theme(theme: str = "dark") -> None:
     """Inject the stylesheet for the selected appearance."""
     theme = "light" if theme == "light" else "dark"
-    st.html(f'<style id="{THEME_SLOT}">{_sanitize_style(THEME_CSS)}</style>')
+    base_css = _sanitize_style(THEME_CSS)
+    st.html(f'<style id="{THEME_SLOT}">{base_css}</style>')
     st.html(
         f'<div class="sr-theme-scope" data-theme="{theme}"></div>'
         + SCOPE_SCRIPT.replace("__THEME__", theme),
@@ -2413,17 +2360,14 @@ def add_help(target, text: str) -> None:
     if not text:
         return
     try:
-        target.markdown(
-            f'<span class="sr-help-anchor" data-doc="{doc_attr(text, "en")}"></span>',
-            unsafe_allow_html=True,
-        )
+        html_block(f'<span class="sr-help-anchor" data-doc="{doc_attr(text, "en")}"></span>')
     except Exception:
         pass
 
 
 def render_help_hint(lang: str = "en") -> None:
     """Show a hint telling new users that hovering reveals explanations."""
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-hint">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -2434,7 +2378,6 @@ def render_help_hint(lang: str = "en") -> None:
             <span>{escape(t("ui.help_hint", lang))}</span>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
@@ -2569,7 +2512,7 @@ HOVER_HELP_SCRIPT = """
 def render_hero(logo_b64: str, report_tag: str, lang: str = "en") -> None:
     """Render the branded application header."""
     project = escape(report_tag or t("app.project_data", lang))
-    st.markdown(
+    html_block(
         f"""
         <section class="sr-hero">
             <div class="sr-hero-main">
@@ -2596,13 +2539,12 @@ def render_hero(logo_b64: str, report_tag: str, lang: str = "en") -> None:
             </div>
         </section>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def render_sidebar_brand(logo_b64: str, lang: str = "en") -> None:
     """Render a compact brand lockup at the top of the sidebar."""
-    st.sidebar.markdown(
+    st.sidebar.html(
         f"""
         <div class="sr-sidebar-brand">
             <div class="sr-sidebar-brand-logo">{_logo_markup(logo_b64, "sidebar", 35)}</div>
@@ -2616,13 +2558,12 @@ def render_sidebar_brand(logo_b64: str, lang: str = "en") -> None:
             <span class="sr-sidebar-ready"><i></i>{escape(t("ui.ready", lang))}</span>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def section_header(index: str, eyebrow: str, title: str, description: str, report_tag: str, lang: str = "en") -> None:
     """Render a consistent heading for each engineering workspace."""
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-section-heading">
             <div class="sr-section-copy">
@@ -2639,17 +2580,16 @@ def section_header(index: str, eyebrow: str, title: str, description: str, repor
             </div>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def subsection_title(title: str) -> None:
-    st.markdown(f'<div class="sr-subsection-title">{escape(title)}</div>', unsafe_allow_html=True)
+    html_block(f'<div class="sr-subsection-title">{escape(title)}</div>')
 
 
 def input_group(label: str) -> None:
     """Render a compact divider label above a cluster of inputs."""
-    st.markdown(f'<div class="sr-input-group">{escape(label)}</div>', unsafe_allow_html=True)
+    html_block(f'<div class="sr-input-group">{escape(label)}</div>')
 
 
 def metric_card(title: str, value: str, unit: str = "", accent: str = "#5b8cff") -> str:
@@ -2705,7 +2645,7 @@ def empty_state(
                 items.append('<span class="sr-step-arrow">→</span>')
         steps_html = f'<div class="sr-empty-steps">{"".join(items)}</div>'
 
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-empty-state">
             <div class="sr-empty-icon">
@@ -2720,14 +2660,13 @@ def empty_state(
             {steps_html}
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def render_footer(logo_b64: str, lang: str = "en") -> None:
     """Render the application footer."""
     logo = _logo_markup(logo_b64, "footer", 19)
-    st.markdown(
+    html_block(
         f"""
         <footer class="sr-footer">
             <div class="sr-footer-brand">
@@ -2739,7 +2678,6 @@ def render_footer(logo_b64: str, lang: str = "en") -> None:
             </div>
         </footer>
         """,
-        unsafe_allow_html=True,
     )
 
 
@@ -2842,18 +2780,10 @@ def plotly_chart(fig, **kwargs) -> None:
     fig.update_layout(template="sirte")
     st.plotly_chart(fig, config=PLOT_CONFIG, theme=None, **kwargs)
 
-
 # ============================================================
 # APPLICATION  (التطبيق)
 # ============================================================
-import base64
 
-import numpy as np
-import pandas as pd
-import streamlit as st
-from scipy.optimize import curve_fit
-from plotly.subplots import make_subplots
-import plotly.graph_objects as go
 
 
 # محاولة استيراد مكتبات البتروفيزياء
@@ -2867,7 +2797,7 @@ except ImportError:
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(
     page_title="Sirte Reservoir Atlas",
-    page_icon=str(APP_ROOT / "logo.png") if (APP_ROOT / "logo.png").exists() else "🛢️",
+    page_icon=str(APP_ROOT / "logo.png"),
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -2891,6 +2821,11 @@ def tr(key: str) -> str:
     return t(key, lang)
 
 
+def chart_label(en: str, ar: str) -> str:
+    """Return an axis, legend or title label for the active language."""
+    return ar if lang == "ar" else en
+
+
 def get_base64_image(image_path):
     try:
         with open(image_path, "rb") as img_file:
@@ -2905,7 +2840,7 @@ logo_b64 = get_base64_image(APP_ROOT / "logo.png")
 def format_plot_pvt(fig, title, y_title):
     fig.update_layout(
         title=title,
-        xaxis_title="Pressure · psi",
+        xaxis_title=chart_label("Pressure · psi", "الضغط · psi"),
         yaxis_title=y_title,
         height=320,
         margin=dict(l=54, r=22, t=64, b=46),
@@ -3021,41 +2956,40 @@ def calculate_surveillance_metrics(df, hrs_col, oil_col, water_col, gas_col, rol
 def create_surveillance_dashboard(p, sm):
     fig = make_subplots(
         rows=2, cols=2, 
-        subplot_titles=("Oil Rate (Normalized)", "Water Cut & WOR", "Gas Oil Ratio (GOR)", "Cumulative Oil (Np)"),
+        subplot_titles=(chart_label("Oil Rate (Normalized)", "معدل النفط (مطبَّع)"), chart_label("Water Cut & WOR", "نسبة الماء ونسبة WOR"), chart_label("Gas Oil Ratio (GOR)", "نسبة الغاز إلى النفط (GOR)"), chart_label("Cumulative Oil (Np)", "النفط التراكمي (Np)")),
         vertical_spacing=0.15, horizontal_spacing=0.1,
         specs=[[{"secondary_y": False}, {"secondary_y": True}],
                [{"secondary_y": False}, {"secondary_y": False}]]
     )
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['q_o'], mode='markers', name='Daily Oil', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=1)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['q_o'], mode='lines', name='Oil Trend (30d)', line=dict(color='#3DCD6F', width=2)), row=1, col=1)
-    fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", row=1, col=1)
+    fig.add_trace(go.Scatter(x=p.index, y=p['q_o'], mode='markers', name=chart_label('Daily Oil', 'النفط اليومي'), marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['q_o'], mode='lines', name=chart_label('Oil Trend (30d)', 'اتجاه النفط (30 يومًا)'), line=dict(color='#3DCD6F', width=2)), row=1, col=1)
+    fig.update_yaxes(type="log", title_text=chart_label("Oil Rate (STB/D)", "معدل النفط (bbl/d)"), row=1, col=1)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['WC']*100, mode='markers', name='Daily WC', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=2, secondary_y=False)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['WC']*100, mode='lines', name='WC Trend (30d)', line=dict(color='#60a5fa', width=2)), row=1, col=2, secondary_y=False)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['WOR'], mode='lines', name='WOR Trend', line=dict(color='#FF2FB0', width=1.5, dash='dash')), row=1, col=2, secondary_y=True)
-    fig.update_yaxes(title_text="Water Cut (%)", range=[0, 105], row=1, col=2, secondary_y=False)
-    fig.update_yaxes(type="log", title_text="WOR (bbl/STB)", range=[-2, 2], row=1, col=2, secondary_y=True)
+    fig.add_trace(go.Scatter(x=p.index, y=p['WC']*100, mode='markers', name=chart_label('Daily WC', 'نسبة الماء اليومية'), marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WC']*100, mode='lines', name=chart_label('WC Trend (30d)', 'اتجاه نسبة الماء (30 يومًا)'), line=dict(color='#60a5fa', width=2)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WOR'], mode='lines', name=chart_label('WOR Trend', 'اتجاه WOR'), line=dict(color='#FF2FB0', width=1.5, dash='dash')), row=1, col=2, secondary_y=True)
+    fig.update_yaxes(title_text=chart_label("Water Cut (%)", "نسبة الماء (%)"), range=[0, 105], row=1, col=2, secondary_y=False)
+    fig.update_yaxes(type="log", title_text=chart_label("WOR (bbl/STB)", "نسبة الماء إلى النفط (bbl/STB)"), range=[-2, 2], row=1, col=2, secondary_y=True)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['GOR'], mode='markers', name='Daily GOR', marker=dict(color='gray', size=4, opacity=0.5)), row=2, col=1)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm['GOR'], mode='lines', name='GOR Trend (30d)', line=dict(color='#FFA500', width=2)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=p.index, y=p['GOR'], mode='markers', name=chart_label('Daily GOR', 'نسبة الغاز إلى النفط اليومية'), marker=dict(color='gray', size=4, opacity=0.5)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['GOR'], mode='lines', name=chart_label('GOR Trend (30d)', 'اتجاه GOR (30 يومًا)'), line=dict(color='#FFA500', width=2)), row=2, col=1)
     outliers = p[p['out_GOR']]
-    fig.add_trace(go.Scatter(x=outliers.index, y=outliers['GOR'], mode='markers', name='GOR Outliers', marker=dict(color='#fb7185', symbol='x', size=6)), row=2, col=1)
-    fig.update_yaxes(title_text="GOR (scf/STB)", row=2, col=1)
+    fig.add_trace(go.Scatter(x=outliers.index, y=outliers['GOR'], mode='markers', name=chart_label('GOR Outliers', 'قيم GOR الشاذة'), marker=dict(color='#fb7185', symbol='x', size=6)), row=2, col=1)
+    fig.update_yaxes(title_text=chart_label("GOR (scf/STB)", "نسبة الغاز إلى النفط (scf/STB)"), row=2, col=1)
     
-    fig.add_trace(go.Scatter(x=p.index, y=p['Np'], mode='lines', name='Cumulative Oil', line=dict(color='#6d9cff', width=2), fill='tozeroy'), row=2, col=2)
-    fig.update_yaxes(title_text="Np (STB)", row=2, col=2)
+    fig.add_trace(go.Scatter(x=p.index, y=p['Np'], mode='lines', name=chart_label('Cumulative Oil', 'النفط التراكمي'), line=dict(color='#6d9cff', width=2), fill='tozeroy'), row=2, col=2)
+    fig.update_yaxes(title_text=chart_label("Np (STB)", "الإنتاج التراكمي (STB)"), row=2, col=2)
     
-    fig.update_layout(height=700, template='sirte', hovermode='x unified', title_text="Performance Diagnostics", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+    fig.update_layout(height=700, template='sirte', hovermode='x unified', title_text=chart_label("Performance Diagnostics", "تشخيص أداء الإنتاج"), showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
     return fig
 
 # ================= 4. HEADER & SIDEBAR =================
 render_sidebar_brand(logo_b64, lang)
 
 with st.sidebar.container():
-    st.markdown('<div class="sr-controls"><div class="sr-controls-title"><span>'
-                + tr("ui.language") + ' · ' + tr("ui.theme") + '</span><i></i></div></div>',
-                unsafe_allow_html=True)
+    html_block('<div class="sr-controls"><div class="sr-controls-title"><span>'
+                + tr("ui.language") + ' · ' + tr("ui.theme") + '</span><i></i></div></div>')
     ctrl_lang, ctrl_theme = st.columns(2)
     lang_key = ctrl_lang.radio(
         tr("ui.language"), list(LANGUAGES.keys()),
@@ -3115,7 +3049,7 @@ def get_log_template_csv():
     return df_temp.to_csv(index=False).encode('utf-8')
     
 with st.sidebar.expander(tr("side.data"), expanded=True):
-    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.production_group')}</div>", unsafe_allow_html=True)
+    html_block(f"<div class=\"sr-sidebar-section-label\">{tr('side.production_group')}</div>")
     st.download_button(
         label=tr("side.production_template"), data=get_template_csv(),
         file_name="Production_Template.csv", mime="text/csv",
@@ -3126,8 +3060,8 @@ with st.sidebar.expander(tr("side.data"), expanded=True):
         **doc_kwargs(t("help.upload_production", lang)),
     )
     
-    st.markdown("<div class=\"sr-sidebar-divider\"></div>", unsafe_allow_html=True)
-    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.log_group')}</div>", unsafe_allow_html=True)
+    html_block("<div class=\"sr-sidebar-divider\"></div>")
+    html_block(f"<div class=\"sr-sidebar-section-label\">{tr('side.log_group')}</div>")
     st.download_button(
         label=tr("side.log_template"), data=get_log_template_csv(),
         file_name="WellLog_Template.csv", mime="text/csv",
@@ -3142,15 +3076,13 @@ with st.sidebar.expander(tr("side.economics"), expanded=False):
     oil_price = st.number_input(tr("side.oil_price"), value=65.0, **doc_kwargs(t("help.economics", lang)))
     opex_monthly = st.number_input(tr("side.opex"), value=15000.0, **doc_kwargs(t("help.economics", lang)))
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
-    st.markdown(
+    html_block(
         f"<div class=\"sr-cutoff\"><span>{tr('side.economic_limit')}</span>"
         f"<strong>{economic_limit:.1f}</strong><small>STB/D</small></div>",
-        unsafe_allow_html=True,
     )
 
-st.sidebar.markdown(
+st.sidebar.html(
     f"<div class=\"sr-sidebar-foot\">Sirte Oil Company<br>{tr('side.footer_dept')}</div>",
-    unsafe_allow_html=True,
 )
 
 # TABS CONFIGURATION (7 TABS)
@@ -3206,7 +3138,7 @@ with tab_qc:
                                    **doc_kwargs(t("help.qc_gas", lang)))
             action_col = c6
             with action_col:
-                st.markdown("<div class='sr-button-slot'></div>", unsafe_allow_html=True)
+                html_block("<div class='sr-button-slot'></div>")
                 run_qc = st.button(tr("qc.run"), key="run_qc", type="primary",
                                    **doc_kwargs(t("help.qc_run", lang)))
             
@@ -3234,10 +3166,10 @@ with tab_qc:
                         df_valid, qc_audit = perform_data_qc(df_process, date_col, hrs_col, oil_col, water_col, gas_col)
                         
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card(tr("qc.kpi_calendar"), f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
-                        m2.markdown(metric_card(tr("qc.kpi_shutin"), f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"), unsafe_allow_html=True)
-                        m3.markdown(metric_card(tr("qc.kpi_errors"), f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card(tr("qc.kpi_valid"), f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"), unsafe_allow_html=True)
+                        m1.html(metric_card(tr("qc.kpi_calendar"), f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"))
+                        m2.html(metric_card(tr("qc.kpi_shutin"), f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"))
+                        m3.html(metric_card(tr("qc.kpi_errors"), f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"))
+                        m4.html(metric_card(tr("qc.kpi_valid"), f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"))
                         
                         if not df_valid.empty:
                             p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
@@ -3440,12 +3372,12 @@ with tab_petro:
                                 # عرض البطاقات الهندسية (Pay Summary Cards)
                                 subsection_title(tr("petro.summary"))
                                 m1, m2, m3, m4, m5, m6 = st.columns(6)
-                                m1.markdown(metric_card(tr("petro.kpi_gross"), f"{gross_thick:.1f}", "ft/m", "#8b949e"), unsafe_allow_html=True)
-                                m2.markdown(metric_card(tr("petro.kpi_netres"), f"{net_res_thick:.1f}", "ft/m", "#6d9cff"), unsafe_allow_html=True)
-                                m3.markdown(metric_card(tr("petro.kpi_netpay"), f"{net_pay_thick:.1f}", "ft/m", "#34d399"), unsafe_allow_html=True)
-                                m4.markdown(metric_card(tr("petro.kpi_ntg"), f"{ntg:.1f}", "%", "#fbbf24"), unsafe_allow_html=True)
-                                m5.markdown(metric_card(tr("petro.kpi_poro"), f"{avg_por:.1f}", "%", "#34d399"), unsafe_allow_html=True)
-                                m6.markdown(metric_card(tr("petro.kpi_sw"), f"{avg_sw:.1f}", "%", "#fb7185"), unsafe_allow_html=True)
+                                m1.html(metric_card(tr("petro.kpi_gross"), f"{gross_thick:.1f}", "ft/m", "#8b949e"))
+                                m2.html(metric_card(tr("petro.kpi_netres"), f"{net_res_thick:.1f}", "ft/m", "#6d9cff"))
+                                m3.html(metric_card(tr("petro.kpi_netpay"), f"{net_pay_thick:.1f}", "ft/m", "#34d399"))
+                                m4.html(metric_card(tr("petro.kpi_ntg"), f"{ntg:.1f}", "%", "#fbbf24"))
+                                m5.html(metric_card(tr("petro.kpi_poro"), f"{avg_por:.1f}", "%", "#34d399"))
+                                m6.html(metric_card(tr("petro.kpi_sw"), f"{avg_sw:.1f}", "%", "#fb7185"))
 
                                 # زر تصدير نتائج التقييم (CSV)
                                 export_cols = [depth_col, gr_col, rt_col, 'VSH', 'PHIT', 'PHIE', 'SW', 'NET_RES', 'NET_PAY']
@@ -3461,36 +3393,36 @@ with tab_petro:
                                 fig_5 = make_subplots(
                                     rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02,
                                     column_widths=[0.20, 0.18, 0.22, 0.22, 0.18],
-                                    subplot_titles=("GR", "Vshale", "Resistivity (RT)", "Porosity (PHIE)", "Sw & Net Pay")
+                                    subplot_titles=(chart_label("GR", "أشعة غاما (GR)"), chart_label("Vshale", "حجم السجيل"), chart_label("Resistivity (RT)", "المقاومية (RT)"), chart_label("Porosity (PHIE)", "المسامية الفعالة (PHIE)"), chart_label("Sw & Net Pay", "تشبع الماء والصافي المنتج"))
                                 )
 
                                 # Track 1: GR
-                                fig_5.add_trace(go.Scatter(x=df_zone[gr_col], y=df_zone[depth_col], name="GR", line=dict(color="#34d399", width=1.5)), row=1, col=1)
+                                fig_5.add_trace(go.Scatter(x=df_zone[gr_col], y=df_zone[depth_col], name=chart_label("GR", "أشعة غاما (GR)"), line=dict(color="#34d399", width=1.5)), row=1, col=1)
                                 fig_5.add_vline(x=gr_min, line_dash="dot", line_color="yellow", row=1, col=1)
                                 fig_5.add_vline(x=gr_max, line_dash="dot", line_color="gray", row=1, col=1)
 
                                 # Track 2: Vshale
-                                fig_5.add_trace(go.Scatter(x=df_zone['VSH'], y=df_zone[depth_col], name="Vshale", fill='tozerox', fillcolor='rgba(210, 153, 34, 0.3)', line=dict(color="#fbbf24", width=1.5)), row=1, col=2)
+                                fig_5.add_trace(go.Scatter(x=df_zone['VSH'], y=df_zone[depth_col], name=chart_label("Vshale", "حجم السجيل"), fill='tozerox', fillcolor='rgba(210, 153, 34, 0.3)', line=dict(color="#fbbf24", width=1.5)), row=1, col=2)
                                 fig_5.add_vline(x=vsh_cut, line_dash="dash", line_color="#fb7185", row=1, col=2)
                                 fig_5.update_xaxes(range=[0, 1], row=1, col=2)
 
                                 # Track 3: Resistivity (Log)
-                                fig_5.add_trace(go.Scatter(x=df_zone[rt_col], y=df_zone[depth_col], name="RT", line=dict(color="#fb7185", width=1.5)), row=1, col=3)
+                                fig_5.add_trace(go.Scatter(x=df_zone[rt_col], y=df_zone[depth_col], name=chart_label("RT", "المقاومية (RT)"), line=dict(color="#fb7185", width=1.5)), row=1, col=3)
                                 fig_5.update_xaxes(type="log", row=1, col=3)
 
                                 # Track 4: Porosity
-                                fig_5.add_trace(go.Scatter(x=df_zone['PHIT'], y=df_zone[depth_col], name="PHIT", line=dict(color="#8b949e", width=1, dash='dot')), row=1, col=4)
-                                fig_5.add_trace(go.Scatter(x=df_zone['PHIE'], y=df_zone[depth_col], name="PHIE", fill='tozerox', fillcolor='rgba(88, 166, 255, 0.3)', line=dict(color="#6d9cff", width=1.5)), row=1, col=4)
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIT'], y=df_zone[depth_col], name=chart_label("PHIT", "المسامية الكلية (PHIT)"), line=dict(color="#8b949e", width=1, dash='dot')), row=1, col=4)
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIE'], y=df_zone[depth_col], name=chart_label("PHIE", "المسامية الفعالة (PHIE)"), fill='tozerox', fillcolor='rgba(88, 166, 255, 0.3)', line=dict(color="#6d9cff", width=1.5)), row=1, col=4)
                                 fig_5.add_vline(x=por_cut, line_dash="dash", line_color="#fb7185", row=1, col=4)
                                 fig_5.update_xaxes(range=[0.4, 0], row=1, col=4)
 
                                 # Track 5: Sw & Net Pay Flag
-                                fig_5.add_trace(go.Scatter(x=df_zone['SW'], y=df_zone[depth_col], name="Sw", fill='tozerox', fillcolor='rgba(79, 163, 255, 0.35)', line=dict(color="#60a5fa", width=1.5)), row=1, col=5)
-                                fig_5.add_trace(go.Scatter(x=df_zone['NET_PAY'], y=df_zone[depth_col], name="Net Pay Flag", fill='tozerox', fillcolor='rgba(63, 185, 80, 0.45)', line=dict(color="#34d399", width=0.5)), row=1, col=5)
+                                fig_5.add_trace(go.Scatter(x=df_zone['SW'], y=df_zone[depth_col], name=chart_label("Sw", "تشبع الماء (Sw)"), fill='tozerox', fillcolor='rgba(79, 163, 255, 0.35)', line=dict(color="#60a5fa", width=1.5)), row=1, col=5)
+                                fig_5.add_trace(go.Scatter(x=df_zone['NET_PAY'], y=df_zone[depth_col], name=chart_label("Net Pay Flag", "مؤشر الصافي المنتج"), fill='tozerox', fillcolor='rgba(63, 185, 80, 0.45)', line=dict(color="#34d399", width=0.5)), row=1, col=5)
                                 fig_5.add_vline(x=sw_cut, line_dash="dash", line_color="#fb7185", row=1, col=5)
                                 fig_5.update_xaxes(range=[1, 0], row=1, col=5)
 
-                                fig_5.update_yaxes(autorange="reversed", title_text="Depth")
+                                fig_5.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
                                 fig_5.update_layout(height=850, template="sirte", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', legend=dict(orientation="h", y=1.05))
                                 plotly_chart(fig_5)
 
@@ -3502,12 +3434,12 @@ with tab_petro:
                             if rhob_col != "None" and nphi_col != "None":
                                 fig_nd = go.Figure(data=go.Scatter(
                                     x=df_zone[nphi_col], y=df_zone[rhob_col], mode='markers',
-                                    marker=dict(size=6, color=df_zone[gr_col], colorscale='Viridis', showscale=True, colorbar=dict(title="GR")),
+                                    marker=dict(size=6, color=df_zone[gr_col], colorscale='Viridis', showscale=True, colorbar=dict(title=chart_label("GR", "أشعة غاما (GR)"))),
                                     text=df_zone[depth_col], hovertemplate="NPHI: %{x:.3f}<br>RHOB: %{y:.3f}<br>Depth: %{text}"
                                 ))
-                                fig_nd.update_yaxes(autorange="reversed", title_text="Bulk Density RHOB (g/cc)")
-                                fig_nd.update_xaxes(title_text="Neutron Porosity NPHI (v/v)")
-                                fig_nd.update_layout(title="Neutron-Density Crossplot (Colored by GR)", height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                fig_nd.update_yaxes(autorange="reversed", title_text=chart_label("Bulk Density RHOB (g/cc)", "الكثافة الكلية RHOB (g/cc)"))
+                                fig_nd.update_xaxes(title_text=chart_label("Neutron Porosity NPHI (v/v)", "مسامية النيوترون NPHI (v/v)"))
+                                fig_nd.update_layout(title=chart_label("Neutron-Density Crossplot (Colored by GR)", "مخطط تقاطعي للنيوترون والكثافة (ملوّن بأشعة غاما)"), height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                 plotly_chart(fig_nd)
                             else:
                                 st.info(tr("petro.info_xplot"))
@@ -3516,11 +3448,11 @@ with tab_petro:
                             # Pickett Plot (Log RT vs Log Porosity proxy or GR vs RT)
                             fig_gr_rt = go.Figure(data=go.Scatter(
                                 x=df_zone[gr_col], y=df_zone[rt_col], mode='markers',
-                                marker=dict(size=6, color=df_zone[depth_col], colorscale='Plasma', showscale=True, colorbar=dict(title="Depth"))
+                                marker=dict(size=6, color=df_zone[depth_col], colorscale='Plasma', showscale=True, colorbar=dict(title=chart_label("Depth", "العمق"))),
                             ))
-                            fig_gr_rt.update_yaxes(type="log", title_text="Resistivity RT (ohm.m)")
-                            fig_gr_rt.update_xaxes(title_text="Gamma Ray GR (API)")
-                            fig_gr_rt.update_layout(title="GR vs Resistivity Diagnostic Plot", height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                            fig_gr_rt.update_yaxes(type="log", title_text=chart_label("Resistivity RT (ohm.m)", "المقاومية RT (ohm·m)"))
+                            fig_gr_rt.update_xaxes(title_text=chart_label("Gamma Ray GR (API)", "أشعة غاما GR (API)"))
+                            fig_gr_rt.update_layout(title=chart_label("GR vs Resistivity Diagnostic Plot", "مخطط تشخيصي لأشعة غاما مقابل المقاومية"), height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                             plotly_chart(fig_gr_rt)
 
                     # ---------------- SUB-TAB 3: MACHINE LEARNING ----------------
@@ -3535,7 +3467,7 @@ with tab_petro:
 
                         # 1. التنبؤ بسجل مفقود أو تكميل الفجوات (Synthetic Log Prediction)
                         with ml_col1:
-                            st.markdown(f"**{tr('petro.ml1')}**")
+                            html_block(f"**{tr('petro.ml1')}**")
                             avail_curves = [c for c in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if c != "None" and c in df_work.columns]
                             if len(avail_curves) >= 2:
                                 target_curve = st.selectbox(
@@ -3564,8 +3496,8 @@ with tab_petro:
                                         fig_ml = go.Figure()
                                         fig_ml.add_trace(go.Scatter(x=train_df[target_curve], y=train_df[depth_col], name=f"Actual {target_curve}", line=dict(color="#6d9cff", width=1.5)))
                                         fig_ml.add_trace(go.Scatter(x=valid_pred_rows['Predicted'], y=valid_pred_rows[depth_col], name=f"AI Predicted {target_curve}", line=dict(color="#fb7185", width=1.5, dash='dash')))
-                                        fig_ml.update_yaxes(autorange="reversed", title_text="Depth")
-                                        fig_ml.update_layout(title=f"AI Synthetic Log: {target_curve}", height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                        fig_ml.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
+                                        fig_ml.update_layout(title=chart_label(f"AI Synthetic Log: {target_curve}", f"التسجيل الصناعي الذكي: {target_curve}"), height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                         plotly_chart(fig_ml)
                                     else:
                                         st.warning(tr("petro.ml_rows"))
@@ -3574,7 +3506,7 @@ with tab_petro:
 
                         # 2. التصنيف الآلي للسحنات (Electrofacies Clustering - KMeans)
                         with ml_col2:
-                            st.markdown(f"**{tr('petro.ml2')}**")
+                            st.html(f"**{tr('petro.ml2')}**")
                             n_facies = st.slider(tr("petro.facies_n"), 2, 6, 4,
                                                  **doc_kwargs(t("help.petro_facies_n", lang)))
                             if st.button(tr("petro.facies_run"), **doc_kwargs(t("help.petro_facies_run", lang))):
@@ -3588,10 +3520,10 @@ with tab_petro:
                                     
                                     st.success(tr("petro.facies_ok").format(n=f"{len(cluster_df):,}", k=n_facies))
                                     
-                                    fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=("GR Response", "AI Electrofacies"))
-                                    fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name="GR", line=dict(color="#34d399")), row=1, col=1)
-                                    fig_fac.add_trace(go.Bar(x=np.ones(len(cluster_df)), y=cluster_df[depth_col], orientation='h', marker=dict(color=cluster_df['Facies'], colorscale='Turbo'), name="Facies"), row=1, col=2)
-                                    fig_fac.update_yaxes(autorange="reversed", title_text="Depth")
+                                    fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=(chart_label("GR Response", "استجابة أشعة غاما"), chart_label("AI Electrofacies", "السحنات الكهربائية الذكية")))
+                                    fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name=chart_label("GR", "أشعة غاما (GR)"), line=dict(color="#34d399")), row=1, col=1)
+                                    fig_fac.add_trace(go.Bar(x=np.ones(len(cluster_df)), y=cluster_df[depth_col], orientation='h', marker=dict(color=cluster_df['Facies'], colorscale='Turbo'), name=chart_label("Facies", "السحنة")), row=1, col=2)
+                                    fig_fac.update_yaxes(autorange="reversed", title_text=chart_label("Depth", "العمق"))
                                     fig_fac.update_layout(height=500, template="sirte", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                     plotly_chart(fig_fac)
                                 else:
@@ -3630,7 +3562,7 @@ with tab1:
             plot_type = c3.selectbox(tr("dca.scale"), ["Logarithmic", "Linear"], key="dca_scale",
                                      **doc_kwargs(t("help.dca_scale", lang)))
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            st.markdown("<br>")
             if st.button(tr("dca.run"), key="run_dca", type="primary",
                          **doc_kwargs(t("help.dca_run", lang))):
                 q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
@@ -3653,20 +3585,20 @@ with tab1:
                         q_eco = q_forecast[eco_mask]
                         eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
-                        st.markdown("<br>", unsafe_allow_html=True)
+                        html_block("<br>")
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card(tr("dca.kpi_qi"), f"{qi_opt:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-                        m2.markdown(metric_card(tr("dca.kpi_b"), f"{b_opt:.2f}", "", "#34d399"), unsafe_allow_html=True)
-                        m3.markdown(metric_card(tr("dca.kpi_di"), f"{di_opt:.3f}", tr("dca.per_month"), "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card(tr("dca.kpi_eur"), f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"), unsafe_allow_html=True)
+                        m1.html(metric_card(tr("dca.kpi_qi"), f"{qi_opt:.0f}", "STB/D", "#6d9cff"))
+                        m2.html(metric_card(tr("dca.kpi_b"), f"{b_opt:.2f}", "", "#34d399"))
+                        m3.html(metric_card(tr("dca.kpi_di"), f"{di_opt:.3f}", tr("dca.per_month"), "#fbbf24"))
+                        m4.html(metric_card(tr("dca.kpi_eur"), f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"))
                         
                         fig = go.Figure()
-                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name='History', marker=dict(color='#8b949e', size=6)))
-                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name='AI Forecast', line=dict(color='#6d9cff', width=3)))
-                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#fb7185", annotation_text="Economic Limit")
+                        fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name=chart_label('History', 'تاريخ الإنتاج'), marker=dict(color='#8b949e', size=6)))
+                        fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode='lines', name=chart_label('AI Forecast', 'التوقع الذكي'), line=dict(color='#6d9cff', width=3)))
+                        fig.add_hline(y=economic_limit, line_dash="dot", line_color="#fb7185", annotation_text=chart_label("Economic Limit", "الحد الاقتصادي"))
                         
                         yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
-                        fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                        fig.update_layout(title=chart_label(f"Decline Curve Analysis - {report_tag}", f"تحليل اضمحلال الإنتاج — {report_tag}"), yaxis_type=yaxis_type, xaxis_title=chart_label("Producing Months", "أشهر الإنتاج"), yaxis_title=chart_label("Oil Rate (STB/D)", "معدل النفط (bbl/d)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                         plotly_chart(fig)
                     except RuntimeError:
                         st.error(tr("dca.err_converge"))
@@ -3707,7 +3639,7 @@ with tab2:
         poro_ml = st.number_input(tr("mc.ml"), value=15.0, key="p_ml", **doc_kwargs(t("help.mc_input", lang)))
         poro_max = st.number_input(tr("mc.max"), value=20.0, key="p_max", **doc_kwargs(t("help.mc_input", lang)))
         
-    st.markdown("<br>", unsafe_allow_html=True)
+    html_block("<br>")
     c4, c5 = st.columns(2)
     with c4:
         input_group(tr("mc.sw"))
@@ -3720,7 +3652,7 @@ with tab2:
         boi_ml = st.number_input(tr("mc.ml"), value=1.20, key="b_ml", **doc_kwargs(t("help.mc_input", lang)))
         boi_max = st.number_input(tr("mc.max"), value=1.25, key="b_max", **doc_kwargs(t("help.mc_input", lang)))
     
-    st.markdown("<br>", unsafe_allow_html=True)
+    html_block("<br>")
     if st.button(tr("mc.run"), type="primary", **doc_kwargs(t("help.mc_run", lang))):
         if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
@@ -3733,14 +3665,14 @@ with tab2:
             ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
             p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            html_block("<br>")
             m1, m2, m3 = st.columns(3)
-            m1.markdown(metric_card(tr("mc.p90"), f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"), unsafe_allow_html=True)
-            m2.markdown(metric_card(tr("mc.p50"), f"{p50/1e6:.2f}", "MMSTB", "#34d399"), unsafe_allow_html=True)
-            m3.markdown(metric_card(tr("mc.p10"), f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"), unsafe_allow_html=True)
+            m1.html(metric_card(tr("mc.p90"), f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"))
+            m2.html(metric_card(tr("mc.p50"), f"{p50/1e6:.2f}", "MMSTB", "#34d399"))
+            m3.html(metric_card(tr("mc.p10"), f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"))
             
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#34d399', opacity=0.8)])
-            fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig2.update_layout(title=chart_label(f"OOIP Probability Distribution - {report_tag}", f"التوزيع الاحتمالي للنفط الأصلي في الموقع — {report_tag}"), xaxis_title=chart_label("OOIP (MMSTB)", "النفط الأصلي في الموقع (MMSTB)"), yaxis_title=chart_label("Frequency", "التكرار"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig2)
         else:
             st.error(tr("mc.err_order"))
@@ -3790,10 +3722,10 @@ with tab3:
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
         t1, t2, t3, t4 = st.columns(4)
-        t1.markdown(top_metric_pvt(tr("pvt.kpi_pb"), f"{pb:,.0f}"), unsafe_allow_html=True)
-        t2.markdown(top_metric_pvt(tr("pvt.kpi_bo"), f"{bo_pb:.3f}"), unsafe_allow_html=True)
-        t3.markdown(top_metric_pvt(tr("pvt.kpi_mu"), f"{mu_ob:.4f}"), unsafe_allow_html=True)
-        t4.markdown(top_metric_pvt(tr("pvt.kpi_z"), f"{abs(z_res):.4f}"), unsafe_allow_html=True)
+        t1.html(top_metric_pvt(tr("pvt.kpi_pb"), f"{pb:,.0f}"))
+        t2.html(top_metric_pvt(tr("pvt.kpi_bo"), f"{bo_pb:.3f}"))
+        t3.html(top_metric_pvt(tr("pvt.kpi_mu"), f"{mu_ob:.4f}"))
+        t4.html(top_metric_pvt(tr("pvt.kpi_z"), f"{abs(z_res):.4f}"))
         
         p_arr = np.linspace(15, max(p_res, pb + 500), 25)
         rs_arr, bo_arr, mu_arr, z_arr, bg_arr = [], [], [], [], []
@@ -3823,27 +3755,27 @@ with tab3:
         c_oil1, c_oil2 = st.columns(2)
         with c_oil1:
             fig_rs = go.Figure()
-            fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines+markers', line=dict(color='#f6ad55', width=3), name='Rs'))
-            fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_rs, "Solution gas-oil ratio, Rs (scf/STB)", ""))
+            fig_rs.add_trace(go.Scatter(x=p_arr, y=rs_arr, mode='lines+markers', line=dict(color='#f6ad55', width=3), name=chart_label('Rs', 'الغاز المذاب (Rs)')))
+            fig_rs.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_rs, chart_label("Solution gas-oil ratio, Rs (scf/STB)", "نسبة الغاز المذاب إلى النفط Rs (scf/STB)"), ""))
         with c_oil2:
             fig_bo = go.Figure()
-            fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#2dd4bf', width=3), name='Bo'))
-            fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""))
+            fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#2dd4bf', width=3), name=chart_label('Bo', 'معامل الحجم (Bo)')))
+            fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_bo, chart_label("Oil formation volume factor, Bo (bbl/STB)", "معامل حجم النفط Bo (bbl/STB)"), ""))
             
         subsection_title(tr("pvt.sub_gas"))
         c_gas1, c_gas2 = st.columns(2)
         with c_gas1:
             fig_z = go.Figure()
-            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#5b8cff', width=3), name='z'))
-            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_z, "Gas z-factor", ""))
+            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#5b8cff', width=3), name=chart_label('z', 'معامل الانضغاطية (z)')))
+            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_z, chart_label("Gas z-factor", "معامل الانضغاطية للغاز z"), ""))
         with c_gas2:
             fig_bg = go.Figure()
-            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#f472b6', width=3), name='Bg'))
-            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
-            plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""))
+            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#f472b6', width=3), name=chart_label('Bg', 'معامل حجم الغاز (Bg)')))
+            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text=chart_label("Pb", "ضغط الفقاعة Pb"))
+            plotly_chart(format_plot_pvt(fig_bg, chart_label("Gas formation volume factor, Bg (rcf/scf)", "معامل حجم الغاز Bg (rcf/scf)"), ""))
 
         subsection_title(tr("pvt.sub_table"))
         df_results = pd.DataFrame({
@@ -3893,9 +3825,9 @@ with tab4:
         col_plot, col_data = st.columns([2, 1])
         with col_plot:
             fig3 = go.Figure()
-            fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name='Krw (Water)', line=dict(color='#6d9cff', width=4)))
-            fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name='Krow (Oil)', line=dict(color='#34d399', width=4)))
-            fig3.update_layout(title=f"Relative Permeability Curves - {report_tag}", xaxis_title="Sw", yaxis_title="Kr", xaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), height=450)
+            fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name=chart_label('Krw (Water)', 'نفاذية الماء النسبية (Krw)'), line=dict(color='#6d9cff', width=4)))
+            fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name=chart_label('Krow (Oil)', 'نفاذية النفط النسبية (Krow)'), line=dict(color='#34d399', width=4)))
+            fig3.update_layout(title=chart_label(f"Relative Permeability Curves - {report_tag}", f"منحنيات النفاذية النسبية — {report_tag}"), xaxis_title=chart_label("Sw", "تشبع الماء (Sw)"), yaxis_title=chart_label("Kr", "النفاذية النسبية (Kr)"), xaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', height=450)
             plotly_chart(fig3)
             
         with col_data:
@@ -3935,9 +3867,9 @@ with tab5:
                 pwf_arr = np.linspace(0, pr_v, 20)
                 q_arr = qmax * (1 - 0.2*(pwf_arr/pr_v) - 0.8*(pwf_arr/pr_v)**2)
                 fig_ipr = go.Figure()
-                fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name='Vogel IPR', line=dict(color='#34d399', width=4)))
-                fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name='Test Point', marker=dict(color='#fb7185', size=12)))
-                fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name=chart_label('Vogel IPR', 'منحنى فوغل IPR'), line=dict(color='#34d399', width=4)))
+                fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name=chart_label('Test Point', 'نقطة الاختبار'), marker=dict(color='#fb7185', size=12)))
+                fig_ipr.update_layout(title=chart_label(f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", f"التدفق المفتوح المطلق: {qmax:.0f} STB/D | {report_tag}"), xaxis_title=chart_label("Rate (STB/D)", "المعدل (bbl/d)"), yaxis_title=chart_label("Pwf (psi)", "ضغط قاع البئر (psi)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_ipr)
 
     with st.expander(tr("tk.t2")):
@@ -3959,11 +3891,11 @@ with tab5:
             Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * denom_h)
             Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * np.log(re_j / rw_j))
             
-            st.markdown("<br>", unsafe_allow_html=True)
+            html_block("<br>")
             r1, r2, r3 = st.columns(3)
-            r1.markdown(metric_card(tr("tk.qh"), f"{Qh:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-            r2.markdown(metric_card(tr("tk.qv"), f"{Qv:.0f}", "STB/D", "#8b949e"), unsafe_allow_html=True)
-            r3.markdown(metric_card(tr("tk.multiplier"), f"{Qh/Qv:.1f}x", "", "#34d399"), unsafe_allow_html=True)
+            r1.html(metric_card(tr("tk.qh"), f"{Qh:.0f}", "STB/D", "#6d9cff"))
+            r2.html(metric_card(tr("tk.qv"), f"{Qv:.0f}", "STB/D", "#8b949e"))
+            r3.html(metric_card(tr("tk.multiplier"), f"{Qh/Qv:.1f}x", "", "#34d399"))
 
     with st.expander(tr("tk.t3")):
         n1, n2, n3, n4 = st.columns(4)
@@ -3978,9 +3910,9 @@ with tab5:
             vlp_p = pwh_n + (0.433 * 0.85 * tvd_n) + 0.0001 * (q_arr_n ** 1.8)
             
             fig_nodal = go.Figure()
-            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name='IPR', line=dict(color='#34d399', width=4)))
-            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name='VLP', line=dict(color='#fbbf24', width=4)))
-            fig_nodal.update_layout(title=f"Nodal Analysis - {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pressure (psi)", yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name=chart_label('IPR', 'منحنى IPR'), line=dict(color='#34d399', width=4)))
+            fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name=chart_label('VLP', 'منحنى VLP'), line=dict(color='#fbbf24', width=4)))
+            fig_nodal.update_layout(title=chart_label(f"Nodal Analysis - {report_tag}", f"التحليل العقدي — {report_tag}"), xaxis_title=chart_label("Rate (STB/D)", "المعدل (bbl/d)"), yaxis_title=chart_label("Pressure (psi)", "الضغط (psi)"), yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_nodal)
 
     with st.expander(tr("tk.t4")):
@@ -4003,9 +3935,9 @@ with tab5:
                 ogip = -intercept / slope
                 
                 fig_pz = go.Figure()
-                fig_pz.add_trace(go.Scatter(x=gp_arr, y=p_arr/z_arr, mode='markers', name='Data', marker=dict(size=12, color='#fb7185')))
-                fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name='Trend', line=dict(dash='dash', color='#6d9cff')))
-                fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", xaxis_title="Gp (BSCF)", yaxis_title="P/Z (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                fig_pz.add_trace(go.Scatter(x=gp_arr, y=p_arr/z_arr, mode='markers', name=chart_label('Data', 'البيانات'), marker=dict(size=12, color='#fb7185')))
+                fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name=chart_label('Trend', 'خط الاتجاه'), line=dict(dash='dash', color='#6d9cff')))
+                fig_pz.update_layout(title=chart_label(f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", f"الغاز الأصلي المقدَّر: {ogip:.1f} BSCF | {report_tag}"), xaxis_title=chart_label("Gp (BSCF)", "الغاز المنتج (BSCF)"), yaxis_title=chart_label("P/Z (psi)", "P/Z (psi)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_pz)
             except Exception:
                 st.error(tr("tk.err_data"))
@@ -4033,8 +3965,8 @@ with tab5:
             kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
             fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
             fig_fw = go.Figure()
-            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name='Fractional Flow', line=dict(color='#6d9cff', width=4)))
-            fig_fw.update_layout(title=f"Water Fractional Flow - {report_tag}", xaxis_title="Sw", yaxis_title="Water Cut (fw)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name=chart_label('Fractional Flow', 'التدفق الجزئي'), line=dict(color='#6d9cff', width=4)))
+            fig_fw.update_layout(title=chart_label(f"Water Fractional Flow - {report_tag}", f"التدفق الجزئي للماء — {report_tag}"), xaxis_title=chart_label("Sw", "تشبع الماء (Sw)"), yaxis_title=chart_label("Water Cut (fw)", "نسبة الماء (fw)"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_fw)
 
     with st.expander(tr("tk.t8")):

@@ -19,6 +19,18 @@ def _sanitize_style(css: str) -> str:
     return css.replace("</style", "<\\/style")
 
 
+def html_block(body: str) -> None:
+    """Render a complete HTML fragment without sending it through Markdown.
+
+    ``st.markdown`` parses its body as Markdown first. Streamlit dedents the
+    text, so any wrapped line that is indented by four spaces or more becomes a
+    Markdown code block: the browser then shows the markup as grey text with
+    literal ``<svg>`` tags. ``st.html`` sanitises and injects the same fragment
+    as real HTML, so every component below uses it instead.
+    """
+    st.html(body)
+
+
 def load_theme(theme: str = "dark") -> None:
     """Inject the stylesheet for the selected appearance."""
     theme = "light" if theme == "light" else "dark"
@@ -42,17 +54,14 @@ def add_help(target, text: str) -> None:
     if not text:
         return
     try:
-        target.markdown(
-            f'<span class="sr-help-anchor" data-doc="{doc_attr(text, "en")}"></span>',
-            unsafe_allow_html=True,
-        )
+        html_block(f'<span class="sr-help-anchor" data-doc="{doc_attr(text, "en")}"></span>')
     except Exception:
         pass
 
 
 def render_help_hint(lang: str = "en") -> None:
     """Show a hint telling new users that hovering reveals explanations."""
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-hint">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -63,7 +72,6 @@ def render_help_hint(lang: str = "en") -> None:
             <span>{escape(t("ui.help_hint", lang))}</span>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
@@ -198,7 +206,7 @@ HOVER_HELP_SCRIPT = """
 def render_hero(logo_b64: str, report_tag: str, lang: str = "en") -> None:
     """Render the branded application header."""
     project = escape(report_tag or t("app.project_data", lang))
-    st.markdown(
+    html_block(
         f"""
         <section class="sr-hero">
             <div class="sr-hero-main">
@@ -225,13 +233,12 @@ def render_hero(logo_b64: str, report_tag: str, lang: str = "en") -> None:
             </div>
         </section>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def render_sidebar_brand(logo_b64: str, lang: str = "en") -> None:
     """Render a compact brand lockup at the top of the sidebar."""
-    st.sidebar.markdown(
+    st.sidebar.html(
         f"""
         <div class="sr-sidebar-brand">
             <div class="sr-sidebar-brand-logo">{_logo_markup(logo_b64, "sidebar", 35)}</div>
@@ -245,13 +252,12 @@ def render_sidebar_brand(logo_b64: str, lang: str = "en") -> None:
             <span class="sr-sidebar-ready"><i></i>{escape(t("ui.ready", lang))}</span>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def section_header(index: str, eyebrow: str, title: str, description: str, report_tag: str, lang: str = "en") -> None:
     """Render a consistent heading for each engineering workspace."""
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-section-heading">
             <div class="sr-section-copy">
@@ -268,17 +274,16 @@ def section_header(index: str, eyebrow: str, title: str, description: str, repor
             </div>
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def subsection_title(title: str) -> None:
-    st.markdown(f'<div class="sr-subsection-title">{escape(title)}</div>', unsafe_allow_html=True)
+    html_block(f'<div class="sr-subsection-title">{escape(title)}</div>')
 
 
 def input_group(label: str) -> None:
     """Render a compact divider label above a cluster of inputs."""
-    st.markdown(f'<div class="sr-input-group">{escape(label)}</div>', unsafe_allow_html=True)
+    html_block(f'<div class="sr-input-group">{escape(label)}</div>')
 
 
 def metric_card(title: str, value: str, unit: str = "", accent: str = "#5b8cff") -> str:
@@ -334,7 +339,7 @@ def empty_state(
                 items.append('<span class="sr-step-arrow">→</span>')
         steps_html = f'<div class="sr-empty-steps">{"".join(items)}</div>'
 
-    st.markdown(
+    html_block(
         f"""
         <div class="sr-empty-state">
             <div class="sr-empty-icon">
@@ -349,14 +354,13 @@ def empty_state(
             {steps_html}
         </div>
         """,
-        unsafe_allow_html=True,
     )
 
 
 def render_footer(logo_b64: str, lang: str = "en") -> None:
     """Render the application footer."""
     logo = _logo_markup(logo_b64, "footer", 19)
-    st.markdown(
+    html_block(
         f"""
         <footer class="sr-footer">
             <div class="sr-footer-brand">
@@ -368,7 +372,6 @@ def render_footer(logo_b64: str, lang: str = "en") -> None:
             </div>
         </footer>
         """,
-        unsafe_allow_html=True,
     )
 
 

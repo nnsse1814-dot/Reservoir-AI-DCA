@@ -52,3 +52,24 @@ All copy lives in `i18n.py` as `{"key": ("English", "العربية")}` pairs, t
 with the short explanations used by the hover help. `app.py` reads them through
 the local `tr()` alias, so adding a language or editing a sentence never touches
 the analysis code.
+
+### How the rich panels are drawn
+
+The hero, section headings, KPI cards, empty states and footer are complete HTML
+fragments (gradients, inline SVG icons, chips). They are written with
+`ui_theme.html_block()`, which calls `st.html()`, never `st.markdown(...,
+unsafe_allow_html=True)`. That distinction matters: Streamlit parses a Markdown
+body *before* injecting it, and any line inside a multi-line HTML fragment that
+is indented by four spaces or more is read as a Markdown code block — which is
+how raw `<svg>`/`<div/>` text ended up rendered inside a grey box. `st.html()`
+sanitises and inserts the fragment as real HTML, so symbols and icons survive.
+
+### Rebuilding the single-file edition
+
+```bash
+python tools/build_single_file.py   # regenerates single_file/app.py
+```
+
+The script embeds `assets/theme.css`, `i18n.py` and `ui_theme.py` into
+`single_file/app.py`; run it after any change to those files so the copy-paste
+version stays identical to the multi-file app.
