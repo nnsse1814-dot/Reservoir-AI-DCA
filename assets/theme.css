@@ -760,29 +760,37 @@ code {
     color: #53677f;
 }
 
-[data-baseweb="select"] > div {
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stSelectbox"] div[role="combobox"] {
     min-height: 41px;
     color: #e2eaf5;
     background: rgba(11, 22, 38, 0.88);
-    border-color: var(--sr-border-strong);
+    border: 1px solid var(--sr-border-strong);
     border-radius: var(--sr-radius-sm);
     font-size: 12px;
     transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-[data-baseweb="select"] > div:hover {
+[data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
+[data-testid="stSelectbox"] div[role="combobox"]:hover {
     border-color: rgba(148, 163, 184, 0.35);
 }
 
-[data-baseweb="select"]:focus-within > div {
+[data-testid="stSelectbox"] [data-baseweb="select"]:focus-within > div,
+[data-testid="stSelectbox"] div[role="combobox"]:focus-within {
     border-color: rgba(121, 165, 255, 0.72);
     box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.1);
 }
 
-[data-baseweb="popover"] {
+[data-testid="stSelectboxVirtualDropdown"] {
     border: 1px solid var(--sr-border-strong);
     border-radius: 11px;
     box-shadow: 0 18px 45px rgba(0, 0, 0, 0.38);
+    overflow: hidden;
+}
+
+[data-testid="stSelectboxVirtualDropdown"] li {
+    font-size: 12px;
 }
 
 .stNumberInput button {
