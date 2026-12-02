@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 from scipy.optimize import curve_fit
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from PIL import Image
 import io
 import base64
@@ -92,7 +93,110 @@ def smart_read_ofm(uploaded_file):
     except Exception as e:
         return None
 
-# ================= 3. HEADER & SIDEBAR =================
+# ================= 3. NEW DATA QC & SURVEILLANCE FUNCTIONS =================
+def hampel_filter(series, window=15, k=4.0):
+    """Statistical filter to detect outliers robustly against natural decline"""
+    med = series.rolling(window, center=True, min_periods=5).median()
+    mad = (series - med).abs().rolling(window, center=True, min_periods=5).median()
+    sigma = 1.4826 * mad.clip(lower=series.abs().median() * 0.01)
+    return (series - med).abs() > k * sigma
+
+def perform_data_qc(df, date_col, hrs_col, oil_col, water_col, gas_col, min_hrs=2, max_hrs=24):
+    """Filter out garbage data (shut-ins, negative volumes, unrealistic hours)"""
+    df = df.copy()
+    
+    # Ensure numeric types
+    for col in [hrs_col, oil_col, water_col, gas_col]:
+        df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+        
+    df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
+    df = df.dropna(subset=[date_col])
+    df = df.sort_values(date_col).set_index(date_col)
+    
+    total_days = len(df)
+    
+    # Flags
+    df['shut_in'] = df[hrs_col] == 0
+    df['partial_lt_min'] = (df[hrs_col] > 0) & (df[hrs_col] < min_hrs)
+    df['hrs_gt_24'] = df[hrs_col] > max_hrs
+    df['neg_volume'] = (df[[oil_col, water_col, gas_col]] < 0).any(axis=1)
+    
+    # Validation Mask
+    valid_mask = ((df[hrs_col] > min_hrs) & (df[oil_col] > 0) & ~df['neg_volume'])
+    df_valid = df[valid_mask].copy()
+    
+    qc_summary = {
+        'Total Calendar Days': total_days,
+        'Shut-in Days': df['shut_in'].sum(),
+        'Partial Days (< 2 hrs)': df['partial_lt_min'].sum(),
+        'Negative Volumes': df['neg_volume'].sum(),
+        'Valid Producing Days': len(df_valid)
+    }
+    return df_valid, qc_summary
+
+def calculate_surveillance_metrics(df, hrs_col, oil_col, water_col, gas_col, roll_window='30D'):
+    """Derive 24hr normalized rates, Water Cut, GOR, WOR and detect outliers"""
+    p = df.copy()
+    h = p[hrs_col].clip(upper=24)
+    
+    # Normalize to 24h rates
+    p['q_o'] = p[oil_col] / h * 24
+    p['q_w'] = p[water_col] / h * 24
+    p['q_g'] = p[gas_col] / h * 24
+    
+    # Derived Properties
+    p['WC'] = p['q_w'] / (p['q_o'] + p['q_w'].replace(0, 1e-9))
+    p['WOR'] = p['q_w'] / p['q_o'].replace(0, 1e-9)
+    p['GOR'] = p['q_g'] / p['q_o'].replace(0, 1e-9)
+    p['Np'] = p[oil_col].cumsum()
+    
+    # Hampel Outliers
+    p['out_GOR'] = hampel_filter(p['GOR'])
+    p['out_WC'] = hampel_filter(p['WC'])
+    
+    # Smoothed Trends
+    sm = p[['q_o', 'q_w', 'WC', 'WOR', 'GOR']].rolling(roll_window, center=True, min_periods=5).median()
+    
+    return p, sm
+
+def create_surveillance_dashboard(p, sm):
+    """Build the Plotly Dashboard for Data QC"""
+    fig = make_subplots(
+        rows=2, cols=2, 
+        subplot_titles=("Oil Rate (Normalized)", "Water Cut & WOR", "Gas Oil Ratio (GOR)", "Cumulative Oil (Np)"),
+        vertical_spacing=0.15, horizontal_spacing=0.1,
+        specs=[[{"secondary_y": False}, {"secondary_y": True}],
+               [{"secondary_y": False}, {"secondary_y": False}]]
+    )
+    
+    # 1. Oil Rate
+    fig.add_trace(go.Scatter(x=p.index, y=p['q_o'], mode='markers', name='Daily Oil', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['q_o'], mode='lines', name='Oil Trend (30d)', line=dict(color='#3DCD6F', width=2)), row=1, col=1)
+    fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", row=1, col=1)
+    
+    # 2. Water Cut & WOR
+    fig.add_trace(go.Scatter(x=p.index, y=p['WC']*100, mode='markers', name='Daily WC', marker=dict(color='gray', size=4, opacity=0.5)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WC']*100, mode='lines', name='WC Trend (30d)', line=dict(color='#4FA3FF', width=2)), row=1, col=2, secondary_y=False)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['WOR'], mode='lines', name='WOR Trend', line=dict(color='#FF2FB0', width=1.5, dash='dash')), row=1, col=2, secondary_y=True)
+    fig.update_yaxes(title_text="Water Cut (%)", range=[0, 105], row=1, col=2, secondary_y=False)
+    fig.update_yaxes(type="log", title_text="WOR (bbl/STB)", range=[-2, 2], row=1, col=2, secondary_y=True)
+    
+    # 3. GOR & Outliers
+    fig.add_trace(go.Scatter(x=p.index, y=p['GOR'], mode='markers', name='Daily GOR', marker=dict(color='gray', size=4, opacity=0.5)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm['GOR'], mode='lines', name='GOR Trend (30d)', line=dict(color='#FFA500', width=2)), row=2, col=1)
+    outliers = p[p['out_GOR']]
+    fig.add_trace(go.Scatter(x=outliers.index, y=outliers['GOR'], mode='markers', name='GOR Outliers', marker=dict(color='#f85149', symbol='x', size=6)), row=2, col=1)
+    fig.update_yaxes(title_text="GOR (scf/STB)", row=2, col=1)
+    
+    # 4. Cumulative Prod
+    fig.add_trace(go.Scatter(x=p.index, y=p['Np'], mode='lines', name='Cumulative Oil', line=dict(color='#58a6ff', width=2), fill='tozeroy'), row=2, col=2)
+    fig.update_yaxes(title_text="Np (STB)", row=2, col=2)
+    
+    fig.update_layout(height=700, template='plotly_dark', hovermode='x unified', title_text="Performance Diagnostics", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+    
+    return fig
+
+# ================= 4. HEADER & SIDEBAR =================
 st.markdown(f"""
     <div style="background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%); padding: 25px; border-radius: 12px; text-align: center; margin-bottom: 25px; box-shadow: 0 10px 20px rgba(0,0,0,0.3);">
         <h1 style="color: #ffffff; margin:0; font-size: 36px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; justify-content: center;">
@@ -130,8 +234,8 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(f"<p style='color: #ff9800; font-weight: bold; text-align: center; background: rgba(255, 152, 0, 0.1); padding: 5px; border-radius: 5px;'>Cut-off: {economic_limit:.1f} STB/D</p>", unsafe_allow_html=True)
 
-# أزلنا تبويب Geosteering ليصبح العدد 5 تبويبات
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Calculator", "〰️ RelPerm", "🧮 RE Toolkit"])
+# TABS CONFIGURATION (NOW 6 TABS)
+tab_qc, tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔎 Data QC", "📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Calculator", "〰️ RelPerm", "🧮 RE Toolkit"])
 
 def arps_equation(t, qi, b, di):
     b = max(b, 0.001)
@@ -146,6 +250,60 @@ def format_plot_pvt(fig, title, y_title):
         yaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)')
     )
     return fig
+
+# ================= TAB QC: DATA QC & SURVEILLANCE =================
+with tab_qc:
+    if uploaded_file:
+        df_qc = smart_read_ofm(uploaded_file)
+        if df_qc is not None and not df_qc.empty:
+            st.markdown(f"#### 🔎 Production Data QC & Surveillance [{report_tag}]")
+            st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Automated data filtering, outlier detection, and 24-hour normalization.</p>", unsafe_allow_html=True)
+            
+            # Map columns via user selection
+            st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 15px;'>1. Map OFM Data Columns</h5>", unsafe_allow_html=True)
+            
+            # Smart Guessing for indices
+            t_idx, h_idx, o_idx, w_idx, g_idx = 0, 0, 0, 0, 0
+            for i, col in enumerate(df_qc.columns):
+                c_str = str(col).lower()
+                if any(x in c_str for x in ['date', 'time', 'month', 'year']): t_idx = i
+                elif any(x in c_str for x in ['hour', 'hrs', 'on_stream']): h_idx = i
+                elif any(x in c_str for x in ['oil', 'qo']): o_idx = i
+                elif any(x in c_str for x in ['water', 'qw']): w_idx = i
+                elif any(x in c_str for x in ['gas', 'qg']): g_idx = i
+
+            c1, c2, c3, c4, c5 = st.columns(5)
+            date_col = c1.selectbox("Date", df_qc.columns, index=t_idx, key="qc_date")
+            hrs_col = c2.selectbox("On-Stream Hrs", df_qc.columns, index=h_idx, key="qc_hrs")
+            oil_col = c3.selectbox("Oil Rate", df_qc.columns, index=o_idx, key="qc_oil")
+            water_col = c4.selectbox("Water Rate", df_qc.columns, index=w_idx, key="qc_wat")
+            gas_col = c5.selectbox("Gas Rate", df_qc.columns, index=g_idx, key="qc_gas")
+            
+            if st.button("🔍 Run QC & Diagnostics"):
+                try:
+                    df_valid, qc_audit = perform_data_qc(df_qc, date_col, hrs_col, oil_col, water_col, gas_col)
+                    
+                    st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>2. Data Quality Audit</h5>", unsafe_allow_html=True)
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.markdown(metric_card("Calendar Days", f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
+                    m2.markdown(metric_card("Shut-in Days", f"{qc_audit['Shut-in Days']:,}", "", "#f85149"), unsafe_allow_html=True)
+                    m3.markdown(metric_card("Filtered Errors", f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#d29922"), unsafe_allow_html=True)
+                    m4.markdown(metric_card("Valid Days", f"{qc_audit['Valid Producing Days']:,}", "", "#3fb950"), unsafe_allow_html=True)
+                    
+                    if not df_valid.empty:
+                        p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
+                        
+                        st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 20px;'>3. Surveillance Diagnostics</h5>", unsafe_allow_html=True)
+                        fig_dashboard = create_surveillance_dashboard(p_data, sm_data)
+                        st.plotly_chart(fig_dashboard, use_container_width=True, theme="streamlit")
+                    else:
+                        st.error("⚠️ No valid production data left after filtering.")
+                except Exception as e:
+                    st.error(f"⚠️ Error running QC: Please ensure the mapped columns contain numerical data.")
+                    
+    else:
+        st.info("👈 Upload well production data from the Project Explorer to run the Data QC.")
+
 
 # ================= TAB 1: AI-DCA =================
 with tab1:
