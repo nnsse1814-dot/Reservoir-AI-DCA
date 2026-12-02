@@ -11,7 +11,7 @@ import base64
 # ================= 1. PAGE CONFIG & ADVANCED UI/UX =================
 st.set_page_config(page_title="Sirte Reservoir Atlas", layout="wide", initial_sidebar_state="expanded")
 
-# دالة ذكية لتحويل اللوجو (logo.png) لـ Base64 لكي يظهر بجانب النص في HTML
+# دالة ذكية لتحويل اللوجو لـ Base64
 def get_base64_image(image_path):
     try:
         with open(image_path, "rb") as img_file:
@@ -201,8 +201,30 @@ with st.sidebar.expander("📂 1. Project Setup", expanded=True):
         report_tag = f"{field_name}{well_name}"
     else:
         report_tag = "Project Data"
+
+# دالة ذكية لتوليد القالب الجاهز داخلياً
+@st.cache_data
+def get_template_csv():
+    df_temp = pd.DataFrame({
+        "Date": ["2026-01-01", "2026-01-02", "2026-01-03"],
+        "On-Stream Hrs": [24, 24, 24],
+        "Oil Rate (STB/D)": [1500.0, 1485.5, 1470.0],
+        "Water Rate (STB/D)": [200.0, 210.0, 215.0],
+        "Gas Rate (Mscf/D)": [500.0, 495.0, 490.0]
+    })
+    return df_temp.to_csv(index=False).encode('utf-8')
     
 with st.sidebar.expander("📂 2. Production Data", expanded=True):
+    st.markdown("<p style='font-size:12.5px; opacity:0.85; margin-bottom: 5px;'>No OFM data? Download our standard template, paste your records, and upload it back.</p>", unsafe_allow_html=True)
+    st.download_button(
+        label="📥 Download Data Template",
+        data=get_template_csv(),
+        file_name="Sirte_Production_Template.csv",
+        mime="text/csv",
+        help="Download a ready-to-fill standard template for your production data."
+    )
+    
+    st.markdown("<hr style='margin: 10px 0; opacity: 0.2;'>", unsafe_allow_html=True)
     uploaded_file = st.file_uploader("Upload Excel/CSV", type=['csv', 'xlsx'])
     
 with st.sidebar.expander("📂 3. Economics", expanded=True):
@@ -238,13 +260,11 @@ with tab_qc:
             
             st.markdown("<h5 style='color: #007acc; font-weight: 600; margin-top: 15px;'>1. Map OFM Data Columns</h5>", unsafe_allow_html=True)
             
-            # Enhanced Smart Guessing with "None"
             cols = ["None"] + list(df_qc.columns)
             t_idx, h_idx, o_idx, w_idx, g_idx = 0, 0, 0, 0, 0
             
             for i, col in enumerate(df_qc.columns, start=1):
                 c_str = str(col).lower()
-                
                 if t_idx == 0 and any(x in c_str for x in ['date', 'time', 'month', 'year']): t_idx = i
                 elif h_idx == 0 and any(x in c_str for x in ['hour', 'hrs', 'on_stream', 'uptime', 'days']): h_idx = i
                 elif o_idx == 0 and any(x in c_str for x in ['oil', 'qo', 'bbl', 'stb']): o_idx = i
@@ -259,10 +279,8 @@ with tab_qc:
             gas_col = c5.selectbox("Gas Rate (Optional)", cols, index=g_idx, key="qc_gas")
             
             if st.button("🔍 Run QC & Diagnostics"):
-                # 1. فلترة الأعمدة لتجنب التكرار
                 mapped_vars = [col for col in [hrs_col, oil_col, water_col, gas_col] if col != "None"]
                 
-                # 2. التحقق من صحة الإدخال
                 if date_col == "None" or oil_col == "None":
                     st.error("⚠️ Mandatory fields missing: Please select a valid Date and Oil Rate column.")
                 elif date_col in mapped_vars:
@@ -273,7 +291,6 @@ with tab_qc:
                     try:
                         df_process = df_qc.copy()
                         
-                        # Handle Optional Columns
                         if hrs_col == "None":
                             df_process['Assumed_Hrs'] = 24
                             hrs_col = 'Assumed_Hrs'
