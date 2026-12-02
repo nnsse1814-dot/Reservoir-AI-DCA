@@ -7,17 +7,21 @@ from scipy.optimize import curve_fit
 from plotly.subplots import make_subplots
 import plotly.graph_objects as go
 
+from i18n import LANGUAGES, is_rtl, t
 from ui_theme import (
     APP_ROOT,
     configure_plot_theme,
+    doc_kwargs,
     empty_state,
     load_theme,
     metric_card,
     plotly_chart,
     render_footer,
+    render_help_hint,
     render_hero,
     render_sidebar_brand,
     section_header,
+    set_document_state,
     subsection_title,
     input_group,
     top_metric_pvt,
@@ -38,8 +42,24 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-load_theme()
-configure_plot_theme()
+
+if "sr_lang" not in st.session_state:
+    st.session_state.sr_lang = "en"
+if "sr_theme" not in st.session_state:
+    st.session_state.sr_theme = "dark"
+
+lang = st.session_state.sr_lang
+theme = st.session_state.sr_theme
+rtl = is_rtl(lang)
+
+load_theme(theme)
+configure_plot_theme(theme)
+set_document_state(lang, theme)
+
+
+def tr(key: str) -> str:
+    """Short alias for the bilingual label lookup."""
+    return t(key, lang)
 
 
 def get_base64_image(image_path):
@@ -201,13 +221,47 @@ def create_surveillance_dashboard(p, sm):
     return fig
 
 # ================= 4. HEADER & SIDEBAR =================
-render_sidebar_brand(logo_b64)
+render_sidebar_brand(logo_b64, lang)
 
-with st.sidebar.expander("01   Project setup", expanded=True):
-    field_name = st.text_input("Field Name", value="", placeholder="")
-    well_name = st.text_input("Well Name", value="", placeholder="")
+with st.sidebar.container():
+    st.markdown('<div class="sr-controls"><div class="sr-controls-title"><span>'
+                + tr("ui.language") + ' · ' + tr("ui.theme") + '</span><i></i></div></div>',
+                unsafe_allow_html=True)
+    ctrl_lang, ctrl_theme = st.columns(2)
+    lang_key = ctrl_lang.radio(
+        tr("ui.language"), list(LANGUAGES.keys()),
+        format_func=lambda code: LANGUAGES[code],
+        index=list(LANGUAGES).index(lang),
+        horizontal=True, key="ctrl_lang", **doc_kwargs(t("help.language", lang)),
+    )
+    theme_key = ctrl_theme.radio(
+        tr("ui.theme"), ["dark", "light"],
+        format_func=lambda mode: tr("ui.theme_dark") if mode == "dark" else tr("ui.theme_light"),
+        index=0 if theme == "dark" else 1,
+        horizontal=True, key="ctrl_theme", **doc_kwargs(t("help.theme", lang)),
+    )
+    help_on = st.sidebar.toggle(
+        tr("ui.help_on"), value=st.session_state.get("sr_help", True),
+        key="ctrl_help", **doc_kwargs(t("help.help_toggle", lang)),
+    )
+
+if lang_key != lang or theme_key != theme or help_on != st.session_state.get("sr_help", True):
+    st.session_state.sr_lang = lang_key
+    st.session_state.sr_theme = theme_key
+    st.session_state.sr_help = help_on
+    st.rerun()
+
+with st.sidebar.expander(tr("side.project"), expanded=True):
+    field_name = st.text_input(tr("side.field_name"), value="", placeholder=tr("side.field_ph"))
+    well_name = st.text_input(tr("side.well_name"), value="", placeholder=tr("side.well_ph"))
     
-    report_tag = f"Field: {field_name} | Well: {well_name}" if field_name and well_name else f"{field_name}{well_name}" if field_name or well_name else "Project Data"
+    report_tag = (
+        f"{tr('app.field')}: {field_name} · {tr('app.well')}: {well_name}"
+        if field_name and well_name
+        else f"{field_name}{well_name}"
+        if field_name or well_name
+        else tr("app.project_data")
+    )
 
 @st.cache_data
 def get_template_csv():
@@ -231,56 +285,72 @@ def get_log_template_csv():
     })
     return df_temp.to_csv(index=False).encode('utf-8')
     
-with st.sidebar.expander("02   Data upload", expanded=True):
-    st.markdown("<div class=\"sr-sidebar-section-label\">A · Production data (OFM)</div>", unsafe_allow_html=True)
-    st.download_button(label="Download production template", data=get_template_csv(), file_name="Production_Template.csv", mime="text/csv")
-    prod_file = st.file_uploader("Upload Production CSV/Excel", type=['csv', 'xlsx'], key="prod_upload")
+with st.sidebar.expander(tr("side.data"), expanded=True):
+    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.production_group')}</div>", unsafe_allow_html=True)
+    st.download_button(
+        label=tr("side.production_template"), data=get_template_csv(),
+        file_name="Production_Template.csv", mime="text/csv",
+        **doc_kwargs(t("help.upload_production", lang)),
+    )
+    prod_file = st.file_uploader(
+        tr("side.upload_production"), type=['csv', 'xlsx'], key="prod_upload",
+        **doc_kwargs(t("help.upload_production", lang)),
+    )
     
     st.markdown("<div class=\"sr-sidebar-divider\"></div>", unsafe_allow_html=True)
-    st.markdown("<div class=\"sr-sidebar-section-label\">B · Well log data</div>", unsafe_allow_html=True)
-    st.download_button(label="Download log template", data=get_log_template_csv(), file_name="WellLog_Template.csv", mime="text/csv")
-    log_file = st.file_uploader("Upload Well Log File (.las, .csv, .xlsx)", type=['las', 'csv', 'xlsx'], key="log_upload")
+    st.markdown(f"<div class=\"sr-sidebar-section-label\">{tr('side.log_group')}</div>", unsafe_allow_html=True)
+    st.download_button(
+        label=tr("side.log_template"), data=get_log_template_csv(),
+        file_name="WellLog_Template.csv", mime="text/csv",
+        **doc_kwargs(t("help.upload_log", lang)),
+    )
+    log_file = st.file_uploader(
+        tr("side.upload_log"), type=['las', 'csv', 'xlsx'], key="log_upload",
+        **doc_kwargs(t("help.upload_log", lang)),
+    )
 
-with st.sidebar.expander("03   Economics", expanded=False):
-    oil_price = st.number_input("Oil Price ($/bbl)", value=65.0)
-    opex_monthly = st.number_input("Well OPEX ($/month)", value=15000.0)
+with st.sidebar.expander(tr("side.economics"), expanded=False):
+    oil_price = st.number_input(tr("side.oil_price"), value=65.0, **doc_kwargs(t("help.economics", lang)))
+    opex_monthly = st.number_input(tr("side.opex"), value=15000.0, **doc_kwargs(t("help.economics", lang)))
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(
-        f"<div class=\"sr-cutoff\"><span>Economic limit</span>"
+        f"<div class=\"sr-cutoff\"><span>{tr('side.economic_limit')}</span>"
         f"<strong>{economic_limit:.1f}</strong><small>STB/D</small></div>",
         unsafe_allow_html=True,
     )
 
 st.sidebar.markdown(
-    "<div class=\"sr-sidebar-foot\">Sirte Oil Company<br>Reservoir Engineering Department</div>",
+    f"<div class=\"sr-sidebar-foot\">Sirte Oil Company<br>{tr('side.footer_dept')}</div>",
     unsafe_allow_html=True,
 )
 
 # TABS CONFIGURATION (7 TABS)
-render_hero(logo_b64, report_tag)
+render_hero(logo_b64, report_tag, lang)
+if st.session_state.get("sr_help", True):
+    render_help_hint(lang)
 
 tab_qc, tab_petro, tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "01  Data QC",
-    "02  Petrophysics",
-    "03  Decline Curve",
-    "04  Monte Carlo",
-    "05  PVT Studio",
-    "06  RelPerm",
-    "07  RE Toolkit",
+    "01  " + tr("ws.qc"),
+    "02  " + tr("ws.petro"),
+    "03  " + tr("ws.dca"),
+    "04  " + tr("ws.mc"),
+    "05  " + tr("ws.pvt"),
+    "06  " + tr("ws.relperm"),
+    "07  " + tr("ws.toolkit"),
 ])
 
 # ================= TAB QC =================
 with tab_qc:
     section_header(
-        "01", "Data quality",
-        "Production data QC & surveillance",
-        "Map production columns, validate operating days, and detect rate and ratio anomalies before analysis.",
-        report_tag,
+        "01", tr("qc.eyebrow"),
+        tr("qc.title"),
+        tr("qc.desc"),
+        report_tag, lang,
     )
     if prod_file:
         df_qc = smart_read_ofm(prod_file)
         if df_qc is not None and not df_qc.empty:
-            subsection_title("1 · Map OFM data columns")
+            subsection_title(tr("qc.sub_mapping"))
             
             cols = ["None"] + list(df_qc.columns)
             t_idx, h_idx, o_idx, w_idx, g_idx = 0, 0, 0, 0, 0
@@ -294,25 +364,31 @@ with tab_qc:
                 elif g_idx == 0 and any(x in c_str for x in ['gas', 'qg', 'mcf']): g_idx = i
 
             c1, c2, c3 = st.columns(3, gap="medium")
-            date_col = c1.selectbox("Date", cols, index=t_idx, key="qc_date")
-            hrs_col = c2.selectbox("On-stream hours (optional)", cols, index=h_idx, key="qc_hrs")
-            oil_col = c3.selectbox("Oil rate", cols, index=o_idx, key="qc_oil")
+            date_col = c1.selectbox(tr("qc.col_date"), cols, index=t_idx, key="qc_date",
+                                    **doc_kwargs(t("help.qc_date", lang)))
+            hrs_col = c2.selectbox(tr("qc.col_hrs"), cols, index=h_idx, key="qc_hrs",
+                                   **doc_kwargs(t("help.qc_hours", lang)))
+            oil_col = c3.selectbox(tr("qc.col_oil"), cols, index=o_idx, key="qc_oil",
+                                   **doc_kwargs(t("help.qc_oil", lang)))
             c4, c5, c6 = st.columns(3, gap="medium")
-            water_col = c4.selectbox("Water rate (optional)", cols, index=w_idx, key="qc_wat")
-            gas_col = c5.selectbox("Gas rate (optional)", cols, index=g_idx, key="qc_gas")
+            water_col = c4.selectbox(tr("qc.col_water"), cols, index=w_idx, key="qc_wat",
+                                     **doc_kwargs(t("help.qc_water", lang)))
+            gas_col = c5.selectbox(tr("qc.col_gas"), cols, index=g_idx, key="qc_gas",
+                                   **doc_kwargs(t("help.qc_gas", lang)))
             action_col = c6
             with action_col:
                 st.markdown("<div class='sr-button-slot'></div>", unsafe_allow_html=True)
-                run_qc = st.button("Run QC & diagnostics", key="run_qc", type="primary")
+                run_qc = st.button(tr("qc.run"), key="run_qc", type="primary",
+                                   **doc_kwargs(t("help.qc_run", lang)))
             
             if run_qc:
                 mapped_vars = [col for col in [hrs_col, oil_col, water_col, gas_col] if col != "None"]
                 if date_col == "None" or oil_col == "None":
-                    st.error("Mandatory fields missing: Please select a valid Date and Oil Rate column.")
+                    st.error(tr("qc.err_mandatory"))
                 elif date_col in mapped_vars:
-                    st.error(f"Conflict: Date column ('{date_col}') mapped to multiple variables.")
+                    st.error(f"{tr('qc.err_conflict')} ({date_col})")
                 elif len(mapped_vars) != len(set(mapped_vars)):
-                    st.error("Duplicate mappings detected.")
+                    st.error(tr("qc.err_duplicate"))
                 else:
                     try:
                         df_process = df_qc.copy()
@@ -329,37 +405,37 @@ with tab_qc:
                         df_valid, qc_audit = perform_data_qc(df_process, date_col, hrs_col, oil_col, water_col, gas_col)
                         
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card("Calendar Days", f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
-                        m2.markdown(metric_card("Shut-in Days", f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"), unsafe_allow_html=True)
-                        m3.markdown(metric_card("Filtered Errors", f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card("Valid Days", f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"), unsafe_allow_html=True)
+                        m1.markdown(metric_card(tr("qc.kpi_calendar"), f"{qc_audit['Total Calendar Days']:,}", "", "#8b949e"), unsafe_allow_html=True)
+                        m2.markdown(metric_card(tr("qc.kpi_shutin"), f"{qc_audit['Shut-in Days']:,}", "", "#fb7185"), unsafe_allow_html=True)
+                        m3.markdown(metric_card(tr("qc.kpi_errors"), f"{qc_audit['Negative Volumes'] + qc_audit['Partial Days (< 2 hrs)']:,}", "", "#fbbf24"), unsafe_allow_html=True)
+                        m4.markdown(metric_card(tr("qc.kpi_valid"), f"{qc_audit['Valid Producing Days']:,}", "", "#34d399"), unsafe_allow_html=True)
                         
                         if not df_valid.empty:
                             p_data, sm_data = calculate_surveillance_metrics(df_valid, hrs_col, oil_col, water_col, gas_col)
                             fig_dashboard = create_surveillance_dashboard(p_data, sm_data)
                             plotly_chart(fig_dashboard)
                         else:
-                            st.error("No valid production data left.")
+                            st.error(tr("qc.err_empty"))
                     except Exception as e:
-                        st.error(f"Unexpected Error: {str(e)}.")
+                        st.error(f"{e}")
     else:
         empty_state(
-            "database", "Production workspace",
-            "Start with your production data",
-            "Upload an OFM export to validate daily rates, identify shut-ins, and generate a complete surveillance dashboard.",
-            ("Add project details", "Upload production file", "Run QC diagnostics"),
+            "database", tr("qc.empty_kicker"),
+            tr("qc.empty_title"),
+            tr("qc.empty_body"),
+            (tr("qc.step1"), tr("qc.step2"), tr("qc.step3")),
         )
 
 # ================= TAB PETROPHYSICS =================
 with tab_petro:
     section_header(
-        "02", "Formation evaluation",
-        "Advanced petrophysics & log intelligence",
-        "Interpret well logs, quantify net pay, explore lithology crossplots, and apply machine-learning facies analysis.",
-        report_tag,
+        "02", tr("petro.eyebrow"),
+        tr("petro.title"),
+        tr("petro.desc"),
+        report_tag, lang,
     )
     if not PETROLIB_AVAILABLE:
-        st.error("Requirements missing. Please ensure `petrolib`, `lasio`, and `scikit-learn` are installed via requirements.txt.")
+        st.error(tr("petro.err_requirements"))
     else:
         if log_file:
             # قراءة الملف مع الاحتفاظ بمعلومات الـ LAS Header إن وجدت
@@ -381,14 +457,14 @@ with tab_petro:
             if df_log is not None and not df_log.empty:
                 # 1. عرض معلومات رأس البئر (LAS Header) في قائمة قابلة للطي
                 if las_header_info:
-                    with st.expander("Well header & curve metadata", expanded=False):
+                    with st.expander(tr("petro.header_expander"), expanded=False):
                         h_cols = st.columns(3)
                         items = list(las_header_info.items())
                         for idx, (k, v) in enumerate(items[:9]):
                             h_cols[idx % 3].markdown(f"**{k}:** `{v}`")
 
                 # 2. ربط المنحنيات (Curve Mapping)
-                subsection_title("1 · Curve mapping")
+                subsection_title(tr("petro.sub_mapping"))
                 cols_log = ["None"] + list(df_log.columns)
                 
                 d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx, dt_idx = 0, 0, 0, 0, 0, 0
@@ -402,37 +478,54 @@ with tab_petro:
                     elif dt_idx == 0 and any(x in c for x in ['dt', 'ac', 'sonic', 'dtc']): dt_idx = i
 
                 c1, c2, c3, c4, c5, c6 = st.columns(6, gap="medium")
-                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="p_dept", label_visibility="visible")
-                gr_col = c2.selectbox("Gamma Ray *", cols_log, index=gr_idx, key="p_gr")
-                rt_col = c3.selectbox("Resistivity *", cols_log, index=rt_idx, key="p_rt")
-                rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx, key="p_rhob")
-                nphi_col = c5.selectbox("Neutron (NPHI)", cols_log, index=nphi_idx, key="p_nphi")
-                dt_col = c6.selectbox("Sonic (DT)", cols_log, index=dt_idx, key="p_dt")
+                depth_col = c1.selectbox(tr("petro.col_depth"), cols_log, index=d_idx, key="p_dept",
+                                         label_visibility="visible", **doc_kwargs(t("help.petro_depth", lang)))
+                gr_col = c2.selectbox(tr("petro.col_gr"), cols_log, index=gr_idx, key="p_gr",
+                                      **doc_kwargs(t("help.petro_gr", lang)))
+                rt_col = c3.selectbox(tr("petro.col_rt"), cols_log, index=rt_idx, key="p_rt",
+                                      **doc_kwargs(t("help.petro_rt", lang)))
+                rhob_col = c4.selectbox(tr("petro.col_rhob"), cols_log, index=rhob_idx, key="p_rhob",
+                                        **doc_kwargs(t("help.petro_rhob", lang)))
+                nphi_col = c5.selectbox(tr("petro.col_nphi"), cols_log, index=nphi_idx, key="p_nphi",
+                                        **doc_kwargs(t("help.petro_nphi", lang)))
+                dt_col = c6.selectbox(tr("petro.col_dt"), cols_log, index=dt_idx, key="p_dt",
+                                      **doc_kwargs(t("help.petro_dt", lang)))
 
                 # 3. إعدادات التقييم البتروفيزيائي ونقاط القطع
-                with st.expander("02   Petrophysical parameters, Archie constants & net-pay cut-offs", expanded=True):
+                with st.expander(tr("petro.params_expander"), expanded=True):
                     p1, p2, p3, p4 = st.columns(4)
-                    vsh_method = p1.selectbox("Vshale Method", ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"])
-                    por_method = p2.selectbox("Porosity Method", ["Density", "Neutron-Density (RMS)", "Sonic (Wyllie)"])
-                    rho_ma = p3.number_input("Matrix Density (g/cc)", value=2.65, step=0.01, help="2.65 Sandstone, 2.71 Limestone, 2.87 Dolomite")
-                    rho_fl = p4.number_input("Fluid Density (g/cc)", value=1.00, step=0.05)
+                    vsh_method = p1.selectbox(tr("petro.vsh_method"), ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"],
+                                              **doc_kwargs(t("help.petro_params", lang)))
+                    por_method = p2.selectbox(tr("petro.por_method"), ["Density", "Neutron-Density (RMS)", "Sonic (Wyllie)"],
+                                              **doc_kwargs(t("help.petro_params", lang)))
+                    rho_ma = p3.number_input(tr("petro.rho_ma"), value=2.65, step=0.01,
+                                             **doc_kwargs(t("help.petro_rho_ma", lang)))
+                    rho_fl = p4.number_input(tr("petro.rho_fl"), value=1.00, step=0.05,
+                                             **doc_kwargs(t("help.petro_rho_fl", lang)))
 
                     a1, a2, a3, a4 = st.columns(4)
-                    rw_val = a1.number_input("Water Resistivity Rw (ohm.m)", value=0.05, step=0.01, format="%.3f")
-                    archie_a = a2.number_input("Tortuosity Factor (a)", value=1.0, step=0.1)
-                    archie_m = a3.number_input("Cementation Exponent (m)", value=2.0, step=0.1)
-                    archie_n = a4.number_input("Saturation Exponent (n)", value=2.0, step=0.1)
+                    rw_val = a1.number_input(tr("petro.rw"), value=0.05, step=0.01, format="%.3f",
+                                             **doc_kwargs(t("help.petro_rw", lang)))
+                    archie_a = a2.number_input(tr("petro.archie_a"), value=1.0, step=0.1,
+                                               **doc_kwargs(t("help.petro_archie", lang)))
+                    archie_m = a3.number_input(tr("petro.archie_m"), value=2.0, step=0.1,
+                                               **doc_kwargs(t("help.petro_archie", lang)))
+                    archie_n = a4.number_input(tr("petro.archie_n"), value=2.0, step=0.1,
+                                               **doc_kwargs(t("help.petro_archie", lang)))
 
                     cut1, cut2, cut3 = st.columns(3)
-                    vsh_cut = cut1.slider("Max Vshale Cut-off", 0.10, 0.80, 0.40, 0.05)
-                    por_cut = cut2.slider("Min Porosity Cut-off", 0.03, 0.30, 0.10, 0.01)
-                    sw_cut = cut3.slider("Max Sw Cut-off", 0.20, 0.90, 0.50, 0.05)
+                    vsh_cut = cut1.slider(tr("petro.cut_vsh"), 0.10, 0.80, 0.40, 0.05,
+                                          **doc_kwargs(t("help.petro_cutoffs", lang)))
+                    por_cut = cut2.slider(tr("petro.cut_poro"), 0.03, 0.30, 0.10, 0.01,
+                                          **doc_kwargs(t("help.petro_cutoffs", lang)))
+                    sw_cut = cut3.slider(tr("petro.cut_sw"), 0.20, 0.90, 0.50, 0.05,
+                                         **doc_kwargs(t("help.petro_cutoffs", lang)))
 
                 # تقسيم العرض إلى تبويبات فرعية احترافية
                 sub_eval, sub_xplot, sub_ml = st.tabs([
-                    "Formation evaluation & 5-track log",
-                    "Lithology crossplots",
-                    "Machine learning",
+                    tr("petro.tab_eval"),
+                    tr("petro.tab_xplot"),
+                    tr("petro.tab_ml"),
                 ])
 
                 # تنظيف البيانات الأساسي
@@ -446,14 +539,16 @@ with tab_petro:
 
                     # اختيار نطاق العمق (Zone Interval)
                     min_d, max_d = float(df_work[depth_col].min()), float(df_work[depth_col].max())
-                    z_range = st.slider("Target zone depth interval", min_d, max_d, (min_d, max_d))
+                    z_range = st.slider(tr("petro.zone"), min_d, max_d, (min_d, max_d),
+                                        **doc_kwargs(t("help.petro_zone", lang)))
                     df_zone = df_work[(df_work[depth_col] >= z_range[0]) & (df_work[depth_col] <= z_range[1])].copy()
 
                     # ---------------- SUB-TAB 1: EVALUATION & 5-TRACK LOG ----------------
                     with sub_eval:
-                        if st.button("Run comprehensive evaluation", type="primary"):
+                        if st.button(tr("petro.run"), type="primary",
+                                    **doc_kwargs(t("help.petro_run", lang))):
                             if df_zone.empty:
-                                st.error("Selected depth interval has no valid data.")
+                                st.error(tr("petro.err_zone"))
                             else:
                                 # 1. حساب Vshale
                                 gr_min, gr_max = df_zone[gr_col].quantile(0.05), df_zone[gr_col].quantile(0.95)
@@ -488,7 +583,7 @@ with tab_petro:
                                 else:
                                     # تقدير أولي في حال غياب مسجلات المسامية
                                     df_zone['PHIT'] = np.clip(0.22 * (1 - df_zone['VSH']), 0.01, 0.35)
-                                    st.info("ℹ️ No porosity log (RHOB/NPHI/DT) found; estimated PHIT from clean sand baseline.")
+                                    st.info(tr("petro.info_porosity"))
 
                                 phish = 0.08
                                 df_zone['PHIE'] = np.clip(df_zone['PHIT'] - (df_zone['VSH'] * phish), 0.001, 0.45)
@@ -514,26 +609,26 @@ with tab_petro:
                                 avg_vsh = pay_df['VSH'].mean() * 100 if not pay_df.empty else 0
 
                                 # عرض البطاقات الهندسية (Pay Summary Cards)
-                                subsection_title("Reservoir & net-pay summary")
+                                subsection_title(tr("petro.summary"))
                                 m1, m2, m3, m4, m5, m6 = st.columns(6)
-                                m1.markdown(metric_card("Gross Thickness", f"{gross_thick:.1f}", "ft/m", "#8b949e"), unsafe_allow_html=True)
-                                m2.markdown(metric_card("Net Reservoir", f"{net_res_thick:.1f}", "ft/m", "#6d9cff"), unsafe_allow_html=True)
-                                m3.markdown(metric_card("Net Pay", f"{net_pay_thick:.1f}", "ft/m", "#34d399"), unsafe_allow_html=True)
-                                m4.markdown(metric_card("Net-to-Gross", f"{ntg:.1f}", "%", "#fbbf24"), unsafe_allow_html=True)
-                                m5.markdown(metric_card("Pay Avg Porosity", f"{avg_por:.1f}", "%", "#34d399"), unsafe_allow_html=True)
-                                m6.markdown(metric_card("Pay Avg Sw", f"{avg_sw:.1f}", "%", "#fb7185"), unsafe_allow_html=True)
+                                m1.markdown(metric_card(tr("petro.kpi_gross"), f"{gross_thick:.1f}", "ft/m", "#8b949e"), unsafe_allow_html=True)
+                                m2.markdown(metric_card(tr("petro.kpi_netres"), f"{net_res_thick:.1f}", "ft/m", "#6d9cff"), unsafe_allow_html=True)
+                                m3.markdown(metric_card(tr("petro.kpi_netpay"), f"{net_pay_thick:.1f}", "ft/m", "#34d399"), unsafe_allow_html=True)
+                                m4.markdown(metric_card(tr("petro.kpi_ntg"), f"{ntg:.1f}", "%", "#fbbf24"), unsafe_allow_html=True)
+                                m5.markdown(metric_card(tr("petro.kpi_poro"), f"{avg_por:.1f}", "%", "#34d399"), unsafe_allow_html=True)
+                                m6.markdown(metric_card(tr("petro.kpi_sw"), f"{avg_sw:.1f}", "%", "#fb7185"), unsafe_allow_html=True)
 
                                 # زر تصدير نتائج التقييم (CSV)
                                 export_cols = [depth_col, gr_col, rt_col, 'VSH', 'PHIT', 'PHIE', 'SW', 'NET_RES', 'NET_PAY']
                                 st.download_button(
-                                    label="Download interpreted log results",
+                                    label=tr("petro.download"),
                                     data=df_zone[export_cols].to_csv(index=False).encode('utf-8'),
                                     file_name=f"Petrophysics_Eval_{well_name if well_name else 'Well'}.csv",
                                     mime="text/csv"
                                 )
 
                                 # رسم 5 مسارات متكاملة (5-Track Composite Plot)
-                                subsection_title("5-track composite petrophysical log")
+                                subsection_title(tr("petro.track"))
                                 fig_5 = make_subplots(
                                     rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02,
                                     column_widths=[0.20, 0.18, 0.22, 0.22, 0.18],
@@ -572,7 +667,7 @@ with tab_petro:
 
                     # ---------------- SUB-TAB 2: CROSSPLOTS ----------------
                     with sub_xplot:
-                        subsection_title("Petrophysical crossplots · lithology & fluid identification")
+                        subsection_title(tr("petro.xplot"))
                         xp1, xp2 = st.columns(2)
                         with xp1:
                             if rhob_col != "None" and nphi_col != "None":
@@ -586,7 +681,7 @@ with tab_petro:
                                 fig_nd.update_layout(title="Neutron-Density Crossplot (Colored by GR)", height=450, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                 plotly_chart(fig_nd)
                             else:
-                                st.info("ℹ️ Map both Density (RHOB) and Neutron (NPHI) to view the Neutron-Density Crossplot.")
+                                st.info(tr("petro.info_xplot"))
 
                         with xp2:
                             # Pickett Plot (Log RT vs Log Porosity proxy or GR vs RT)
@@ -601,7 +696,7 @@ with tab_petro:
 
                     # ---------------- SUB-TAB 3: MACHINE LEARNING ----------------
                     with sub_ml:
-                        subsection_title("Machine-learning suite · prediction & electrofacies")
+                        subsection_title(tr("petro.ml"))
                         from sklearn.ensemble import RandomForestRegressor
                         from sklearn.cluster import KMeans
                         from sklearn.preprocessing import StandardScaler
@@ -611,13 +706,16 @@ with tab_petro:
 
                         # 1. التنبؤ بسجل مفقود أو تكميل الفجوات (Synthetic Log Prediction)
                         with ml_col1:
-                            st.markdown("**01 · Synthetic log prediction · Random Forest**")
+                            st.markdown(f"**{tr('petro.ml1')}**")
                             avail_curves = [c for c in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if c != "None" and c in df_work.columns]
                             if len(avail_curves) >= 2:
-                                target_curve = st.selectbox("Select Target Curve to Predict / Fill Gaps", avail_curves, index=len(avail_curves)-1)
+                                target_curve = st.selectbox(
+                                    tr("petro.ml_target"), avail_curves, index=len(avail_curves)-1,
+                                    **doc_kwargs(t("help.petro_ml_target", lang)),
+                                )
                                 feature_curves = [c for c in avail_curves if c != target_curve]
                                 
-                                if st.button("Train model & predict curve"):
+                                if st.button(tr("petro.ml_train"), **doc_kwargs(t("help.petro_ml_train", lang))):
                                     df_ml = df_work[[depth_col] + avail_curves].copy()
                                     train_df = df_ml.dropna(subset=avail_curves)
                                     
@@ -632,7 +730,7 @@ with tab_petro:
                                         valid_pred_rows = df_ml.dropna(subset=feature_curves).copy()
                                         valid_pred_rows['Predicted'] = rf.predict(valid_pred_rows[feature_curves])
                                         
-                                        st.success(f"Model trained. Training accuracy (R²): **{r2:.3f}**")
+                                        st.success(f"{tr('petro.ml_ok')} R² = **{r2:.3f}**")
                                         
                                         fig_ml = go.Figure()
                                         fig_ml.add_trace(go.Scatter(x=train_df[target_curve], y=train_df[depth_col], name=f"Actual {target_curve}", line=dict(color="#6d9cff", width=1.5)))
@@ -641,15 +739,16 @@ with tab_petro:
                                         fig_ml.update_layout(title=f"AI Synthetic Log: {target_curve}", height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                         plotly_chart(fig_ml)
                                     else:
-                                        st.warning("Not enough overlapping valid rows to train the ML model.")
+                                        st.warning(tr("petro.ml_rows"))
                             else:
-                                st.info("Upload at least 2 valid curves to use ML Log Prediction.")
+                                st.info(tr("petro.ml_curves"))
 
                         # 2. التصنيف الآلي للسحنات (Electrofacies Clustering - KMeans)
                         with ml_col2:
-                            st.markdown("**02 · Electrofacies clustering · K-Means**")
-                            n_facies = st.slider("Number of Electrofacies (Clusters)", 2, 6, 4)
-                            if st.button("Classify electrofacies"):
+                            st.markdown(f"**{tr('petro.ml2')}**")
+                            n_facies = st.slider(tr("petro.facies_n"), 2, 6, 4,
+                                                 **doc_kwargs(t("help.petro_facies_n", lang)))
+                            if st.button(tr("petro.facies_run"), **doc_kwargs(t("help.petro_facies_run", lang))):
                                 cluster_df = df_zone[[depth_col] + avail_curves].dropna().copy()
                                 if len(cluster_df) > 10:
                                     scaler = StandardScaler()
@@ -658,7 +757,7 @@ with tab_petro:
                                     kmeans = KMeans(n_clusters=n_facies, random_state=42, n_init=10)
                                     cluster_df['Facies'] = kmeans.fit_predict(X_scaled) + 1
                                     
-                                    st.success(f"Classified {len(cluster_df):,} depth points into {n_facies} electrofacies.")
+                                    st.success(tr("petro.facies_ok").format(n=f"{len(cluster_df):,}", k=n_facies))
                                     
                                     fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=("GR Response", "AI Electrofacies"))
                                     fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name="GR", line=dict(color="#34d399")), row=1, col=1)
@@ -667,23 +766,23 @@ with tab_petro:
                                     fig_fac.update_layout(height=500, template="sirte", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                     plotly_chart(fig_fac)
                                 else:
-                                    st.warning("Insufficient data points for clustering.")
+                                    st.warning(tr("petro.facies_rows"))
                 else:
-                    st.warning("Please map Depth, Gamma Ray, and Resistivity columns above.")
+                    st.warning(tr("petro.map_warn"))
         else:
             empty_state(
-                "log", "Petrophysics workspace",
-                "Load a well log to begin",
-                "Upload LAS, CSV, or Excel log data to map curves, evaluate reservoir quality, and generate a five-track interpretation.",
-                ("Upload well log", "Map required curves", "Run evaluation"),
+                "log", tr("petro.empty_kicker"),
+                tr("petro.empty_title"),
+                tr("petro.empty_body"),
+                (tr("petro.step1"), tr("petro.step2"), tr("petro.step3")),
             )
 # ================= TAB 1: AI-DCA =================
 with tab1:
     section_header(
-        "03", "Production forecasting",
-        "AI decline-curve analysis",
-        "Fit an Arps decline model to production history, forecast future rates, and estimate economic recoverable volume.",
-        report_tag,
+        "03", tr("dca.eyebrow"),
+        tr("dca.title"),
+        tr("dca.desc"),
+        report_tag, lang,
     )
     if prod_file:
         df = smart_read_ofm(prod_file)
@@ -695,12 +794,16 @@ with tab1:
                 if any(x in c_str for x in ['oil', 'rate', 'qo', 'stb', 'prod']): rate_idx = i
 
             c1, c2, c3 = st.columns(3)
-            time_col = c1.selectbox("Time / date column", df.columns, index=time_idx, key="dca_time")
-            rate_col = c2.selectbox("Oil rate column (STB/D)", df.columns, index=rate_idx, key="dca_rate")
-            plot_type = c3.selectbox("Y-axis scale", ["Logarithmic", "Linear"], key="dca_scale")
+            time_col = c1.selectbox(tr("dca.time_col"), df.columns, index=time_idx, key="dca_time",
+                                    **doc_kwargs(t("help.dca_time", lang)))
+            rate_col = c2.selectbox(tr("dca.rate_col"), df.columns, index=rate_idx, key="dca_rate",
+                                    **doc_kwargs(t("help.dca_rate", lang)))
+            plot_type = c3.selectbox(tr("dca.scale"), ["Logarithmic", "Linear"], key="dca_scale",
+                                     **doc_kwargs(t("help.dca_scale", lang)))
             
             st.markdown("<br>", unsafe_allow_html=True)
-            if st.button("Run history matching & forecast", key="run_dca", type="primary"):
+            if st.button(tr("dca.run"), key="run_dca", type="primary",
+                         **doc_kwargs(t("help.dca_run", lang))):
                 q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
                 t_data_raw = np.arange(1, len(q_data_raw) + 1)
                 valid_mask = q_data_raw > 0
@@ -723,10 +826,10 @@ with tab1:
                         
                         st.markdown("<br>", unsafe_allow_html=True)
                         m1, m2, m3, m4 = st.columns(4)
-                        m1.markdown(metric_card("Initial Rate (qi)", f"{qi_opt:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-                        m2.markdown(metric_card("Decline (b-factor)", f"{b_opt:.2f}", "", "#34d399"), unsafe_allow_html=True)
-                        m3.markdown(metric_card("Decline Rate (di)", f"{di_opt:.3f}", "/m", "#fbbf24"), unsafe_allow_html=True)
-                        m4.markdown(metric_card("Economic EUR", f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"), unsafe_allow_html=True)
+                        m1.markdown(metric_card(tr("dca.kpi_qi"), f"{qi_opt:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
+                        m2.markdown(metric_card(tr("dca.kpi_b"), f"{b_opt:.2f}", "", "#34d399"), unsafe_allow_html=True)
+                        m3.markdown(metric_card(tr("dca.kpi_di"), f"{di_opt:.3f}", tr("dca.per_month"), "#fbbf24"), unsafe_allow_html=True)
+                        m4.markdown(metric_card(tr("dca.kpi_eur"), f"{eur_eco/1000:.1f}", "MSTB", "#fb7185"), unsafe_allow_html=True)
                         
                         fig = go.Figure()
                         fig.add_trace(go.Scatter(x=t_valid, y=q_valid, mode='markers', name='History', marker=dict(color='#8b949e', size=6)))
@@ -737,59 +840,59 @@ with tab1:
                         fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                         plotly_chart(fig)
                     except RuntimeError:
-                        st.error("AI Failed to converge.")
+                        st.error(tr("dca.err_converge"))
                 else:
-                    st.warning("Insufficient valid production data.")
+                    st.warning(tr("dca.err_insufficient"))
         else:
-            st.error("Could not read data.")
+            st.error(tr("dca.err_unreadable"))
     else:
         empty_state(
-            "decline", "Forecasting workspace",
-            "Build a forecast from production history",
-            "Upload time-series production data to run history matching and project the economic life of the well.",
-            ("Upload production data", "Select rate column", "Run forecast"),
+            "decline", tr("dca.empty_kicker"),
+            tr("dca.empty_title"),
+            tr("dca.empty_body"),
+            (tr("dca.step1"), tr("dca.step2"), tr("dca.step3")),
         )
 
 # ================= TAB 2: Monte Carlo Volumetrics =================
 with tab2:
     section_header(
-        "04", "Probabilistic volumetrics",
-        "Monte Carlo OOIP assessment",
-        "Combine uncertainty ranges for reservoir properties and quantify proven, probable, and possible oil in place.",
-        report_tag,
+        "04", tr("mc.eyebrow"),
+        tr("mc.title"),
+        tr("mc.desc"),
+        report_tag, lang,
     )
     c1, c2, c3 = st.columns(3)
     with c1:
-        input_group("Area (Acres)")
-        area_min = st.number_input("Min", value=100.0, key="a_min")
-        area_ml = st.number_input("Most Likely", value=250.0, key="a_ml")
-        area_max = st.number_input("Max", value=400.0, key="a_max")
+        input_group(tr("mc.area"))
+        area_min = st.number_input(tr("mc.min"), value=100.0, key="a_min", **doc_kwargs(t("help.mc_input", lang)))
+        area_ml = st.number_input(tr("mc.ml"), value=250.0, key="a_ml", **doc_kwargs(t("help.mc_input", lang)))
+        area_max = st.number_input(tr("mc.max"), value=400.0, key="a_max", **doc_kwargs(t("help.mc_input", lang)))
     with c2:
-        input_group("Net Pay Thickness (ft)")
-        thick_min = st.number_input("Min", value=30.0, key="h_min")
-        thick_ml = st.number_input("Most Likely", value=50.0, key="h_ml")
-        thick_max = st.number_input("Max", value=80.0, key="h_max")
+        input_group(tr("mc.thickness"))
+        thick_min = st.number_input(tr("mc.min"), value=30.0, key="h_min", **doc_kwargs(t("help.mc_input", lang)))
+        thick_ml = st.number_input(tr("mc.ml"), value=50.0, key="h_ml", **doc_kwargs(t("help.mc_input", lang)))
+        thick_max = st.number_input(tr("mc.max"), value=80.0, key="h_max", **doc_kwargs(t("help.mc_input", lang)))
     with c3:
-        input_group("Porosity (%)")
-        poro_min = st.number_input("Min", value=10.0, key="p_min")
-        poro_ml = st.number_input("Most Likely", value=15.0, key="p_ml")
-        poro_max = st.number_input("Max", value=20.0, key="p_max")
+        input_group(tr("mc.porosity"))
+        poro_min = st.number_input(tr("mc.min"), value=10.0, key="p_min", **doc_kwargs(t("help.mc_input", lang)))
+        poro_ml = st.number_input(tr("mc.ml"), value=15.0, key="p_ml", **doc_kwargs(t("help.mc_input", lang)))
+        poro_max = st.number_input(tr("mc.max"), value=20.0, key="p_max", **doc_kwargs(t("help.mc_input", lang)))
         
     st.markdown("<br>", unsafe_allow_html=True)
     c4, c5 = st.columns(2)
     with c4:
-        input_group("Water Saturation, Sw (%)")
-        sw_min = st.number_input("Min", value=15.0, key="sw_min")
-        sw_ml = st.number_input("Most Likely", value=20.0, key="sw_ml")
-        sw_max = st.number_input("Max", value=25.0, key="sw_max")
+        input_group(tr("mc.sw"))
+        sw_min = st.number_input(tr("mc.min"), value=15.0, key="sw_min", **doc_kwargs(t("help.mc_input", lang)))
+        sw_ml = st.number_input(tr("mc.ml"), value=20.0, key="sw_ml", **doc_kwargs(t("help.mc_input", lang)))
+        sw_max = st.number_input(tr("mc.max"), value=25.0, key="sw_max", **doc_kwargs(t("help.mc_input", lang)))
     with c5:
-        input_group("Formation Volume Factor, Boi")
-        boi_min = st.number_input("Min", value=1.15, key="b_min")
-        boi_ml = st.number_input("Most Likely", value=1.20, key="b_ml")
-        boi_max = st.number_input("Max", value=1.25, key="b_max")
+        input_group(tr("mc.boi"))
+        boi_min = st.number_input(tr("mc.min"), value=1.15, key="b_min", **doc_kwargs(t("help.mc_input", lang)))
+        boi_ml = st.number_input(tr("mc.ml"), value=1.20, key="b_ml", **doc_kwargs(t("help.mc_input", lang)))
+        boi_max = st.number_input(tr("mc.max"), value=1.25, key="b_max", **doc_kwargs(t("help.mc_input", lang)))
     
     st.markdown("<br>", unsafe_allow_html=True)
-    if st.button("Run Monte Carlo simulation", type="primary"):
+    if st.button(tr("mc.run"), type="primary", **doc_kwargs(t("help.mc_run", lang))):
         if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
             area_dist = np.random.triangular(area_min, area_ml, area_max, N)
@@ -803,42 +906,42 @@ with tab2:
             
             st.markdown("<br>", unsafe_allow_html=True)
             m1, m2, m3 = st.columns(3)
-            m1.markdown(metric_card("P90 (Proven)", f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"), unsafe_allow_html=True)
-            m2.markdown(metric_card("P50 (Probable)", f"{p50/1e6:.2f}", "MMSTB", "#34d399"), unsafe_allow_html=True)
-            m3.markdown(metric_card("P10 (Possible)", f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"), unsafe_allow_html=True)
+            m1.markdown(metric_card(tr("mc.p90"), f"{p90/1e6:.2f}", "MMSTB", "#fbbf24"), unsafe_allow_html=True)
+            m2.markdown(metric_card(tr("mc.p50"), f"{p50/1e6:.2f}", "MMSTB", "#34d399"), unsafe_allow_html=True)
+            m3.markdown(metric_card(tr("mc.p10"), f"{p10/1e6:.2f}", "MMSTB", "#6d9cff"), unsafe_allow_html=True)
             
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#34d399', opacity=0.8)])
             fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig2)
         else:
-            st.error("Ensure Min <= Most Likely <= Max for all input variables.")
+            st.error(tr("mc.err_order"))
 
 # ================= TAB 3: PVT CALCULATOR =================
 with tab3:
     section_header(
-        "05", "Fluid properties",
-        "PVT correlation studio",
-        "Calculate black-oil and gas properties against pressure with Standing correlations. Inputs update every chart and table.",
-        report_tag,
+        "05", tr("pvt.eyebrow"),
+        tr("pvt.title"),
+        tr("pvt.desc"),
+        report_tag, lang,
     )
     
     col_input, col_output = st.columns([1, 3])
     
     with col_input:
-        input_group("Reservoir")
-        p_res = st.number_input("Reservoir pressure (psi)", value=4200.0, step=100.0)
-        t_res = st.number_input("Reservoir temperature (°F)", value=250.0, step=10.0)
+        input_group(tr("pvt.group_reservoir"))
+        p_res = st.number_input(tr("pvt.p_res"), value=4200.0, step=100.0, **doc_kwargs(t("help.pvt_p_res", lang)))
+        t_res = st.number_input(tr("pvt.t_res"), value=250.0, step=10.0, **doc_kwargs(t("help.pvt_t_res", lang)))
         
-        input_group("Oil")
-        api = st.number_input("Oil gravity (°API)", value=32.0, step=1.0)
-        rsi = st.number_input("Initial GOR, Rsi (scf/STB)", value=412.0, step=10.0)
+        input_group(tr("pvt.group_oil"))
+        api = st.number_input(tr("pvt.api"), value=32.0, step=1.0, **doc_kwargs(t("help.pvt_api", lang)))
+        rsi = st.number_input(tr("pvt.rsi"), value=412.0, step=10.0, **doc_kwargs(t("help.pvt_rsi", lang)))
         
-        input_group("Gas & Water")
-        yg = st.number_input("Gas gravity (air = 1)", value=0.85, step=0.01)
-        co2 = st.number_input("CO₂ (%)", value=2.0, step=0.1)
-        n2 = st.number_input("N₂ (%)", value=1.0, step=0.1)
-        h2s = st.number_input("H₂S (ppm)", value=8.0, step=1.0)
-        water_cut = st.number_input("Water cut (%)", value=0.0, step=1.0)
+        input_group(tr("pvt.group_gas"))
+        yg = st.number_input(tr("pvt.yg"), value=0.85, step=0.01, **doc_kwargs(t("help.pvt_yg", lang)))
+        co2 = st.number_input(tr("pvt.co2"), value=2.0, step=0.1, **doc_kwargs(t("help.pvt_yg", lang)))
+        n2 = st.number_input(tr("pvt.n2"), value=1.0, step=0.1, **doc_kwargs(t("help.pvt_yg", lang)))
+        h2s = st.number_input(tr("pvt.h2s"), value=8.0, step=1.0, **doc_kwargs(t("help.pvt_yg", lang)))
+        water_cut = st.number_input(tr("pvt.water_cut"), value=0.0, step=1.0, **doc_kwargs(t("help.pvt_water_cut", lang)))
     
     with col_output:
         a = 0.00091 * t_res - 0.0125 * api
@@ -858,10 +961,10 @@ with tab3:
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
         t1, t2, t3, t4 = st.columns(4)
-        t1.markdown(top_metric_pvt("Bubble point, Pb (psi)", f"{pb:,.0f}"), unsafe_allow_html=True)
-        t2.markdown(top_metric_pvt("Bo at Pb (bbl/STB)", f"{bo_pb:.3f}"), unsafe_allow_html=True)
-        t3.markdown(top_metric_pvt("Oil viscosity at Pb (cP)", f"{mu_ob:.4f}"), unsafe_allow_html=True)
-        t4.markdown(top_metric_pvt("z at reservoir pressure", f"{abs(z_res):.4f}"), unsafe_allow_html=True)
+        t1.markdown(top_metric_pvt(tr("pvt.kpi_pb"), f"{pb:,.0f}"), unsafe_allow_html=True)
+        t2.markdown(top_metric_pvt(tr("pvt.kpi_bo"), f"{bo_pb:.3f}"), unsafe_allow_html=True)
+        t3.markdown(top_metric_pvt(tr("pvt.kpi_mu"), f"{mu_ob:.4f}"), unsafe_allow_html=True)
+        t4.markdown(top_metric_pvt(tr("pvt.kpi_z"), f"{abs(z_res):.4f}"), unsafe_allow_html=True)
         
         p_arr = np.linspace(15, max(p_res, pb + 500), 25)
         rs_arr, bo_arr, mu_arr, z_arr, bg_arr = [], [], [], [], []
@@ -887,7 +990,7 @@ with tab3:
             z_arr.append(z_calc)
             bg_arr.append(bg_calc)
             
-        subsection_title("Oil properties")
+        subsection_title(tr("pvt.sub_oil"))
         c_oil1, c_oil2 = st.columns(2)
         with c_oil1:
             fig_rs = go.Figure()
@@ -900,7 +1003,7 @@ with tab3:
             fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
             plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""))
             
-        subsection_title("Gas properties")
+        subsection_title(tr("pvt.sub_gas"))
         c_gas1, c_gas2 = st.columns(2)
         with c_gas1:
             fig_z = go.Figure()
@@ -913,7 +1016,7 @@ with tab3:
             fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
             plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""))
 
-        subsection_title("Results table")
+        subsection_title(tr("pvt.sub_table"))
         df_results = pd.DataFrame({
             "Pressure (psi)": np.round(p_arr, 1),
             "z-factor": np.round(z_arr, 4),
@@ -926,27 +1029,31 @@ with tab3:
         
         csv_data = df_results.to_csv(index=False).encode('utf-8')
         st.download_button(
-            label="Download PVT CSV",
+            label=tr("pvt.download"),
             data=csv_data,
             file_name=f"PVT_Export_{field_name}_{well_name}.csv" if field_name else "PVT_Export.csv",
             mime="text/csv",
-            help="Download the PVT table for reservoir simulation"
+            **doc_kwargs(t("pvt.download_help", lang)),
         )
         st.dataframe(df_results, height=250, width='stretch')
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
     section_header(
-        "06", "Rock-fluid properties",
-        "Corey relative permeability",
-        "Generate drainage relative-permeability curves and export a simulation-ready ECLIPSE SWOF table.",
-        report_tag,
+        "06", tr("relperm.eyebrow"),
+        tr("relperm.title"),
+        tr("relperm.desc"),
+        report_tag, lang,
     )
     c1, c2, c3, c4 = st.columns(4)
-    swc = c1.number_input("Connate Water (Swc)", min_value=0.01, max_value=0.50, value=0.20, step=0.01)
-    sor = c2.number_input("Residual Oil (Sorw)", min_value=0.01, max_value=0.50, value=0.25, step=0.01)
-    nw = c3.number_input("Water Exponent (nw)", min_value=1.0, max_value=6.0, value=2.0, step=0.1)
-    no = c4.number_input("Oil Exponent (no)", min_value=1.0, max_value=6.0, value=2.0, step=0.1)
+    swc = c1.number_input(tr("relperm.swc"), min_value=0.01, max_value=0.50, value=0.20, step=0.01,
+                          **doc_kwargs(t("help.relperm_swc", lang)))
+    sor = c2.number_input(tr("relperm.sor"), min_value=0.01, max_value=0.50, value=0.25, step=0.01,
+                          **doc_kwargs(t("help.relperm_sor", lang)))
+    nw = c3.number_input(tr("relperm.nw"), min_value=1.0, max_value=6.0, value=2.0, step=0.1,
+                         **doc_kwargs(t("help.relperm_nw", lang)))
+    no = c4.number_input(tr("relperm.no"), min_value=1.0, max_value=6.0, value=2.0, step=0.1,
+                         **doc_kwargs(t("help.relperm_no", lang)))
     
     if swc + sor < 1.0:
         sw_array = np.linspace(swc, 1-sor, 30)
@@ -964,36 +1071,36 @@ with tab4:
             
         with col_data:
             swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
-            subsection_title("ECLIPSE SWOF table")
+            subsection_title(tr("relperm.swof"))
             
             swof_csv_data = swof_df.to_csv(index=False).encode('utf-8')
             st.download_button(
-                label="Download SWOF CSV",
+                label=tr("relperm.download"),
                 data=swof_csv_data,
                 file_name=f"SWOF_RelPerm_{field_name}_{well_name}.csv" if field_name else "SWOF_RelPerm.csv",
                 mime="text/csv",
-                help="Download the SWOF table for reservoir simulation"
+                **doc_kwargs(t("relperm.download_help", lang)),
             )
             st.dataframe(swof_df.style.format("{:.4f}"), height=350, width='stretch')
     else:
-        st.error("Invalid saturations! (Swc + Sorw) must be less than 1.0.")
+        st.error(tr("relperm.err"))
 
 # ================= TAB 5: 11-TOOLKIT =================
 with tab5:
     section_header(
-        "07", "Engineering utilities",
-        "Reservoir engineering toolkit",
-        "A focused collection of inflow, material-balance, well-test, and fluid-property calculators.",
-        report_tag,
+        "07", tr("tk.eyebrow"),
+        tr("tk.title"),
+        tr("tk.desc"),
+        report_tag, lang,
     )
     
-    with st.expander("01   Two-phase IPR · Vogel"):
+    with st.expander(tr("tk.t1")):
         v1, v2, v3, v4 = st.columns(4)
-        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0, key='v_pr')
-        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0, key='v_pb')
-        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0, key='v_q')
-        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0, key='v_pwf')
-        if st.button("Generate IPR Curve", key='btn_vogel'):
+        pr_v = v1.number_input(tr("tk.pr"), value=3000.0, key='v_pr', **doc_kwargs(t("help.tk_vogel", lang)))
+        pb_v = v2.number_input(tr("tk.pb"), value=3000.0, key='v_pb', **doc_kwargs(t("help.tk_vogel", lang)))
+        q_test = v3.number_input(tr("tk.test_rate"), value=1000.0, key='v_q', **doc_kwargs(t("help.tk_vogel", lang)))
+        pwf_test = v4.number_input(tr("tk.pwf"), value=2000.0, key='v_pwf', **doc_kwargs(t("help.tk_vogel", lang)))
+        if st.button(tr("tk.run_vogel"), key='btn_vogel', **doc_kwargs(t("help.tk_vogel", lang))):
             if pwf_test < pr_v:
                 qmax = q_test / (1 - 0.2*(pwf_test/pr_v) - 0.8*(pwf_test/pr_v)**2)
                 pwf_arr = np.linspace(0, pr_v, 20)
@@ -1004,19 +1111,19 @@ with tab5:
                 fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_ipr)
 
-    with st.expander("02   Horizontal well productivity · Joshi"):
+    with st.expander(tr("tk.t2")):
         j1, j2, j3, j4 = st.columns(4)
-        kh_j = j1.number_input("Horizontal Perm (md)", value=50.0, key='j_kh')
-        kv_j = j2.number_input("Vertical Perm (md)", value=5.0, key='j_kv')
-        h_j = j3.number_input("Reservoir Height (ft)", value=40.0, key='j_h')
-        L_j = j4.number_input("Horizontal Length (ft)", value=2000.0, key='j_l')
+        kh_j = j1.number_input(tr("tk.kh"), value=50.0, key='j_kh', **doc_kwargs(t("help.tk_joshi", lang)))
+        kv_j = j2.number_input(tr("tk.kv"), value=5.0, key='j_kv', **doc_kwargs(t("help.tk_joshi", lang)))
+        h_j = j3.number_input(tr("tk.height"), value=40.0, key='j_h', **doc_kwargs(t("help.tk_joshi", lang)))
+        L_j = j4.number_input(tr("tk.h_length"), value=2000.0, key='j_l', **doc_kwargs(t("help.tk_joshi", lang)))
         j5, j6, j7, j8 = st.columns(4)
-        re_j = j5.number_input("Drainage Radius (ft)", value=1500.0, key='j_re')
-        rw_j = j6.number_input("Wellbore Radius (ft)", value=0.328, key='j_rw')
-        mu_j = j7.number_input("Viscosity (cp)", value=1.2, key='j_mu')
-        dP_j = j8.number_input("Drawdown dP (psi)", value=500.0, key='j_dp')
+        re_j = j5.number_input(tr("tk.re"), value=1500.0, key='j_re', **doc_kwargs(t("help.tk_joshi", lang)))
+        rw_j = j6.number_input(tr("tk.rw"), value=0.328, key='j_rw', **doc_kwargs(t("help.tk_joshi", lang)))
+        mu_j = j7.number_input(tr("tk.visc"), value=1.2, key='j_mu', **doc_kwargs(t("help.tk_joshi", lang)))
+        dP_j = j8.number_input(tr("tk.drawdown"), value=500.0, key='j_dp', **doc_kwargs(t("help.tk_joshi", lang)))
         
-        if st.button("Calculate Flow Rates", key='btn_joshi'):
+        if st.button(tr("tk.run_joshi"), key='btn_joshi', **doc_kwargs(t("help.tk_joshi", lang))):
             beta = np.sqrt(kh_j / kv_j)
             a_j = (L_j / 2) * (0.5 + np.sqrt(0.25 + (2 * re_j / L_j)**2))
             denom_h = np.log((a_j + np.sqrt(a_j**2 - (L_j/2)**2)) / (L_j/2)) + (beta * h_j / L_j) * np.log(beta * h_j / (2 * rw_j))
@@ -1025,18 +1132,18 @@ with tab5:
             
             st.markdown("<br>", unsafe_allow_html=True)
             r1, r2, r3 = st.columns(3)
-            r1.markdown(metric_card("Horizontal Rate", f"{Qh:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
-            r2.markdown(metric_card("Vertical Rate", f"{Qv:.0f}", "STB/D", "#8b949e"), unsafe_allow_html=True)
-            r3.markdown(metric_card("Productivity Multiplier", f"{Qh/Qv:.1f}x", "", "#34d399"), unsafe_allow_html=True)
+            r1.markdown(metric_card(tr("tk.qh"), f"{Qh:.0f}", "STB/D", "#6d9cff"), unsafe_allow_html=True)
+            r2.markdown(metric_card(tr("tk.qv"), f"{Qv:.0f}", "STB/D", "#8b949e"), unsafe_allow_html=True)
+            r3.markdown(metric_card(tr("tk.multiplier"), f"{Qh/Qv:.1f}x", "", "#34d399"), unsafe_allow_html=True)
 
-    with st.expander("03   Nodal analysis · IPR/VLP"):
+    with st.expander(tr("tk.t3")):
         n1, n2, n3, n4 = st.columns(4)
-        pr_n = n1.number_input("Reservoir Pres (Pr)", value=2500.0, key='n_pr')
-        pi_n = n2.number_input("PI (J)", value=2.5, key='n_pi')
-        pwh_n = n3.number_input("THP (psi)", value=200.0, key='n_pwh')
-        tvd_n = n4.number_input("TVD (ft)", value=5000.0, key='n_tvd')
+        pr_n = n1.number_input(tr("tk.pr"), value=2500.0, key='n_pr', **doc_kwargs(t("help.tk_nodal", lang)))
+        pi_n = n2.number_input(tr("tk.pi"), value=2.5, key='n_pi', **doc_kwargs(t("help.tk_nodal", lang)))
+        pwh_n = n3.number_input(tr("tk.thp"), value=200.0, key='n_pwh', **doc_kwargs(t("help.tk_nodal", lang)))
+        tvd_n = n4.number_input(tr("tk.tvd"), value=5000.0, key='n_tvd', **doc_kwargs(t("help.tk_nodal", lang)))
         
-        if st.button("Plot Nodal Analysis", key='btn_nodal'):
+        if st.button(tr("tk.run_nodal"), key='btn_nodal', **doc_kwargs(t("help.tk_nodal", lang))):
             q_arr_n = np.linspace(0, pr_n * pi_n * 1.2, 50)
             ipr_p = np.where(pr_n - (q_arr_n / pi_n) < 0, 0, pr_n - (q_arr_n / pi_n))
             vlp_p = pwh_n + (0.433 * 0.85 * tvd_n) + 0.0001 * (q_arr_n ** 1.8)
@@ -1047,20 +1154,20 @@ with tab5:
             fig_nodal.update_layout(title=f"Nodal Analysis - {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pressure (psi)", yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_nodal)
 
-    with st.expander("04   Water coning · critical rate"):
+    with st.expander(tr("tk.t4")):
         w1, w2, w3, w4 = st.columns(4)
-        kh_w = w1.number_input("Permeability (md)", value=50.0, key='c_kh')
-        h_w = w2.number_input("Oil Thickness (ft)", value=50.0, key='c_h')
-        hp_w = w3.number_input("Perf Interval (ft)", value=20.0, key='c_hp')
-        sg_w = w4.number_input("Density Diff g/cc", value=0.25, key='c_sg')
-        if st.button("Calculate Critical Rate", key='btn_cone'):
+        kh_w = w1.number_input(tr("tk.perm"), value=50.0, key='c_kh', **doc_kwargs(t("help.tk_cone", lang)))
+        h_w = w2.number_input(tr("tk.oil_thick"), value=50.0, key='c_h', **doc_kwargs(t("help.tk_cone", lang)))
+        hp_w = w3.number_input(tr("tk.perf"), value=20.0, key='c_hp', **doc_kwargs(t("help.tk_cone", lang)))
+        sg_w = w4.number_input(tr("tk.drho"), value=0.25, key='c_sg', **doc_kwargs(t("help.tk_cone", lang)))
+        if st.button(tr("tk.run_cone"), key='btn_cone', **doc_kwargs(t("help.tk_cone", lang))):
             Qc = (0.00708 * kh_w * (sg_w * 0.433) * (h_w**2 - hp_w**2)) / (1.2 * 1.15 * np.log(1000.0 / 0.328))
-            st.error(f"🚨 **Critical Oil Rate (Qc) for {report_tag}:** {Qc:.0f} STB/D")
+            st.warning(tr("tk.cone_result").format(q=f"{Qc:.0f}", tag=report_tag))
 
-    with st.expander("05   Gas material balance · P/Z"):
+    with st.expander(tr("tk.t5")):
         pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
         edited_pz = st.data_editor(pz_df, num_rows="dynamic", key='pz_data')
-        if st.button("Calculate OGIP", key='btn_pz'):
+        if st.button(tr("tk.run_pz"), key='btn_pz', **doc_kwargs(t("help.tk_pz", lang))):
             try:
                 p_arr, z_arr, gp_arr = edited_pz["Pressure (psi)"].values, edited_pz["Z-factor"].values, edited_pz["Gp (BSCF)"].values
                 slope, intercept = np.polyfit(gp_arr, p_arr / z_arr, 1)
@@ -1071,27 +1178,27 @@ with tab5:
                 fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name='Trend', line=dict(dash='dash', color='#6d9cff')))
                 fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", xaxis_title="Gp (BSCF)", yaxis_title="P/Z (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                 plotly_chart(fig_pz)
-            except:
-                st.error("Invalid data.")
+            except Exception:
+                st.error(tr("tk.err_data"))
 
-    with st.expander("06   Horner build-up test"):
+    with st.expander(tr("tk.t6")):
         h1, h2, h3, h4 = st.columns(4)
-        q_h = h1.number_input("Rate (STB/D)", value=500.0, key='h_q')
-        bo_h = h2.number_input("Bo", value=1.2, key='h_bo')
-        mu_h = h3.number_input("Viscosity (cp)", value=1.5, key='h_mu')
-        h_h = h4.number_input("Net Pay (ft)", value=40.0, key='h_h')
+        q_h = h1.number_input(tr("tk.rate"), value=500.0, key='h_q', **doc_kwargs(t("help.tk_horner", lang)))
+        bo_h = h2.number_input(tr("tk.bo"), value=1.2, key='h_bo', **doc_kwargs(t("help.tk_horner", lang)))
+        mu_h = h3.number_input(tr("tk.visc"), value=1.5, key='h_mu', **doc_kwargs(t("help.tk_horner", lang)))
+        h_h = h4.number_input(tr("tk.net_pay"), value=40.0, key='h_h', **doc_kwargs(t("help.tk_horner", lang)))
         s1, s2 = st.columns(2)
-        slope = s1.number_input("Horner Slope m (psi/cycle)", value=50.0, key='h_m')
-        p1hr = s2.number_input("P at 1 hr (psi)", value=2500.0, key='h_p1')
-        if st.button("Calculate Permeability", key='btn_horner'):
+        slope = s1.number_input(tr("tk.slope"), value=50.0, key='h_m', **doc_kwargs(t("help.tk_horner", lang)))
+        p1hr = s2.number_input(tr("tk.p1hr"), value=2500.0, key='h_p1', **doc_kwargs(t("help.tk_horner", lang)))
+        if st.button(tr("tk.run_horner"), key='btn_horner', **doc_kwargs(t("help.tk_horner", lang))):
             k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope) * h_h)
             st.success(f"**Calculated Permeability (k) for {report_tag}:** {k_val:.1f} md")
 
-    with st.expander("07   Fractional flow · waterflood"):
+    with st.expander(tr("tk.t7")):
         f1, f2 = st.columns(2)
-        mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5, key='f_muo')
-        mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8, key='f_muw')
-        if st.button("Plot Fractional Flow", key='btn_fw'):
+        mu_oil = f1.number_input(tr("tk.mu_oil"), value=2.5, key='f_muo', **doc_kwargs(t("help.tk_fw", lang)))
+        mu_wat = f2.number_input(tr("tk.mu_water"), value=0.8, key='f_muw', **doc_kwargs(t("help.tk_fw", lang)))
+        if st.button(tr("tk.run_fw"), key='btn_fw', **doc_kwargs(t("help.tk_fw", lang))):
             sw_f = np.linspace(0.2, 0.8, 50)
             krw_f = 0.3 * ((sw_f - 0.2) / 0.6)**2
             kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
@@ -1101,47 +1208,48 @@ with tab5:
             fig_fw.update_layout(title=f"Water Fractional Flow - {report_tag}", xaxis_title="Sw", yaxis_title="Water Cut (fw)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig_fw)
 
-    with st.expander("08   Radial flow · Darcy"):
+    with st.expander(tr("tk.t8")):
         d1, d2, d3, d4 = st.columns(4)
-        k_d = d1.number_input("Permeability (md)", value=50.0, key='d_k')
-        h_d = d2.number_input("Net Pay (ft)", value=30.0, key='d_h')
-        pr_d = d3.number_input("Reservoir Pres (psi)", value=2500.0, key='d_pr')
-        pwf_d = d4.number_input("Bottomhole Pres (psi)", value=1500.0, key='d_pwf')
+        k_d = d1.number_input(tr("tk.perm"), value=50.0, key='d_k', **doc_kwargs(t("help.tk_darcy", lang)))
+        h_d = d2.number_input(tr("tk.net_pay"), value=30.0, key='d_h', **doc_kwargs(t("help.tk_darcy", lang)))
+        pr_d = d3.number_input(tr("tk.pr_psi"), value=2500.0, key='d_pr', **doc_kwargs(t("help.tk_darcy", lang)))
+        pwf_d = d4.number_input(tr("tk.pwf_bh"), value=1500.0, key='d_pwf', **doc_kwargs(t("help.tk_darcy", lang)))
         d5, d6, d7, d8 = st.columns(4)
-        mu_d = d5.number_input("Viscosity (cp)", value=1.2, key='d_mu')
-        bo_d = d6.number_input("Bo (rb/stb)", value=1.15, key='d_bo')
-        re_d = d7.number_input("Drainage Radius (ft)", value=1490.0, key='d_re')
-        skin_d = d8.number_input("Skin Factor", value=2.0, key='d_skin')
-        if st.button("Calculate Flow Rate", key='btn_darcy'):
+        mu_d = d5.number_input(tr("tk.visc"), value=1.2, key='d_mu', **doc_kwargs(t("help.tk_darcy", lang)))
+        bo_d = d6.number_input(tr("tk.bo_rb"), value=1.15, key='d_bo', **doc_kwargs(t("help.tk_darcy", lang)))
+        re_d = d7.number_input(tr("tk.re"), value=1490.0, key='d_re', **doc_kwargs(t("help.tk_darcy", lang)))
+        skin_d = d8.number_input(tr("tk.skin"), value=2.0, key='d_skin', **doc_kwargs(t("help.tk_darcy", lang)))
+        if st.button(tr("tk.run_darcy"), key='btn_darcy', **doc_kwargs(t("help.tk_darcy", lang))):
             q_darcy = (7.08e-3 * k_d * h_d * (pr_d - pwf_d)) / (mu_d * bo_d * (np.log(re_d/0.328) - 0.75 + skin_d))
             st.success(f"**Theoretical Rate (Q) for {report_tag}:** {q_darcy:.1f} STB/D")
 
-    with st.expander("09   Productivity index & AOF"):
+    with st.expander(tr("tk.t9")):
         pi1, pi2, pi3 = st.columns(3)
-        q_pi = pi1.number_input("Test Rate (STB/D)", value=1200.0, key='pi_q')
-        pr_pi = pi2.number_input("Res. Pressure (psi)", value=2800.0, key='pi_pr')
-        pwf_pi = pi3.number_input("FBHP (psi)", value=1800.0, key='pi_pwf')
-        if st.button("Calculate PI", key='btn_pi'):
+        q_pi = pi1.number_input(tr("tk.test_rate"), value=1200.0, key='pi_q', **doc_kwargs(t("help.tk_pi", lang)))
+        pr_pi = pi2.number_input(tr("tk.pr_psi"), value=2800.0, key='pi_pr', **doc_kwargs(t("help.tk_pi", lang)))
+        pwf_pi = pi3.number_input(tr("tk.fbhp"), value=1800.0, key='pi_pwf', **doc_kwargs(t("help.tk_pi", lang)))
+        if st.button(tr("tk.run_pi"), key='btn_pi', **doc_kwargs(t("help.tk_pi", lang))):
             if pr_pi > pwf_pi:
                 j_pi = q_pi / (pr_pi - pwf_pi)
                 st.info(f"**PI:** {j_pi:.2f} STB/D/psi &nbsp;&nbsp;|&nbsp;&nbsp; **AOF:** {j_pi * pr_pi:.0f} STB/D")
 
-    with st.expander("10   Gas initially in place"):
+    with st.expander(tr("tk.t10")):
         g1, g2, g3, g4, g5 = st.columns(5)
-        a_g = g1.number_input("Area (Acres)", value=640.0, key='g_a')
-        h_g = g2.number_input("Thickness (ft)", value=50.0, key='g_h')
-        p_g = g3.number_input("Porosity (%)", value=15.0, key='g_p')
-        sw_g = g4.number_input("Sw (%)", value=20.0, key='g_sw')
-        bgi_g = g5.number_input("Bgi (rcf/scf)", value=0.005, key='g_bgi')
-        if st.button("Calculate GIIP", key='btn_giip'):
+        a_g = g1.number_input(tr("tk.area"), value=640.0, key='g_a', **doc_kwargs(t("help.tk_giip", lang)))
+        h_g = g2.number_input(tr("tk.thick_ft"), value=50.0, key='g_h', **doc_kwargs(t("help.tk_giip", lang)))
+        p_g = g3.number_input(tr("tk.poro"), value=15.0, key='g_p', **doc_kwargs(t("help.tk_giip", lang)))
+        sw_g = g4.number_input(tr("tk.sw"), value=20.0, key='g_sw', **doc_kwargs(t("help.tk_giip", lang)))
+        bgi_g = g5.number_input(tr("tk.bgi"), value=0.005, key='g_bgi', **doc_kwargs(t("help.tk_giip", lang)))
+        if st.button(tr("tk.run_giip"), key='btn_giip', **doc_kwargs(t("help.tk_giip", lang))):
             giip = 43560 * a_g * h_g * (p_g/100) * (1 - sw_g/100) / bgi_g
             st.success(f"**Calculated GIIP for {report_tag}:** {giip / 1e9:.2f} BSCF")
 
-    with st.expander("11   API ↔ specific gravity"):
+    with st.expander(tr("tk.t11")):
         a1, a2 = st.columns(2)
-        api_conv = a1.number_input("Oil API Gravity", value=35.0, key='api_val')
+        api_conv = a1.number_input(tr("tk.api"), value=35.0, key='api_val',
+                                   **doc_kwargs(t("help.tk_api", lang)))
         sg_conv = 141.5 / (131.5 + api_conv)
         a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {sg_conv * 62.4:.1f} lb/ft³")
 
 # ================= FOOTER =================
-render_footer(logo_b64)
+render_footer(logo_b64, lang)
