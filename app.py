@@ -699,7 +699,7 @@ with TABS[2]:
                     q_forecast = arps_equation(t_forecast, qi_opt, b_opt, di_opt)
                     eco_mask = q_forecast >= economic_limit
                     t_eco, q_eco = t_forecast[eco_mask], q_forecast[eco_mask]
-                    integrate = getattr(np, "trapezoid", np.trapz)
+                    integrate = np.trapezoid if hasattr(np, "trapezoid") else getattr(np, "trapz")
                     eur = integrate(q_eco, t_eco) * 30.4 if len(t_eco) > 1 else 0
                     show_metrics([
                         (L("Initial rate qi", "معدل الإنتاج الابتدائي qi"), f"{qi_opt:.0f}", "STB/D", COLORS["blue"]),
