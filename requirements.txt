@@ -7,3 +7,4 @@ openpyxl
 Pillow
 petrolib
 lasio
+scikit-learn
