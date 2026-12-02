@@ -37,3 +37,18 @@ streamlit run app.py
 
 `petrolib`, `lasio`, and `scikit-learn` are only required for the petrophysics
 workspace; the rest of the application runs without them.
+
+## Language, appearance and guidance
+
+The header of the sidebar carries three controls:
+
+| Control | What it does |
+|---|---|
+| Language | Switches every label, alert and chart title between English and Arabic, and flips the layout to right-to-left with Cairo typography. |
+| Appearance | Repaints the interface and all charts in night or day mode. |
+| Hover help | Adds a short explanation card under the pointer for each input, action and export. |
+
+All copy lives in `i18n.py` as `{"key": ("English", "العربية")}` pairs, together
+with the short explanations used by the hover help. `app.py` reads them through
+the local `tr()` alias, so adding a language or editing a sentence never touches
+the analysis code.
