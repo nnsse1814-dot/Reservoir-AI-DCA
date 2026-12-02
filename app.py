@@ -343,68 +343,96 @@ with tab_petro:
         if log_file:
             df_log = read_log_data(log_file)
             if df_log is not None and not df_log.empty:
-                st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Map your log curves to perform formation evaluation using Petrolib.</p>", unsafe_allow_html=True)
+                st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Map your log curves to perform formation evaluation. Density & Neutron are optional if missing from the LAS file.</p>", unsafe_allow_html=True)
                 
                 cols_log = ["None"] + list(df_log.columns)
                 
+                # توسيع قائمة التخمين الذكي لتشمل مسميات Schlumberger / Halliburton / Baker
                 d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx = 0, 0, 0, 0, 0
                 for i, col in enumerate(df_log.columns, start=1):
                     c = str(col).lower()
-                    if d_idx == 0 and any(x in c for x in ['depth', 'md', 'tvd']): d_idx = i
-                    elif gr_idx == 0 and any(x in c for x in ['gr', 'gamma']): gr_idx = i
-                    elif rt_idx == 0 and any(x in c for x in ['rt', 'res', 'lld', 'ild']): rt_idx = i
-                    elif rhob_idx == 0 and any(x in c for x in ['rhob', 'den', 'zden']): rhob_idx = i
-                    elif nphi_idx == 0 and any(x in c for x in ['nphi', 'neu', 'cnc']): nphi_idx = i
+                    if d_idx == 0 and any(x in c for x in ['dept', 'depth', 'md', 'tvd']): d_idx = i
+                    elif gr_idx == 0 and any(x in c for x in ['gr', 'gamma', 'sgr', 'cgr']): gr_idx = i
+                    elif rt_idx == 0 and any(x in c for x in ['rt', 'res', 'lld', 'ild', 'rd', 'atr', 'deep']): rt_idx = i
+                    elif rhob_idx == 0 and any(x in c for x in ['rhob', 'rhoz', 'den', 'zden', 'bden']): rhob_idx = i
+                    elif nphi_idx == 0 and any(x in c for x in ['nphi', 'tnph', 'neu', 'cnc', 'npor', 'cnl']): nphi_idx = i
 
                 c1, c2, c3, c4, c5 = st.columns(5)
-                depth_col = c1.selectbox("Depth", cols_log, index=d_idx, key="petro_depth")
-                gr_col = c2.selectbox("Gamma Ray (GR)", cols_log, index=gr_idx, key="petro_gr")
-                rt_col = c3.selectbox("Resistivity (RT)", cols_log, index=rt_idx, key="petro_rt")
-                rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx, key="petro_rhob")
-                nphi_col = c5.selectbox("Neutron (NPHI)", cols_log, index=nphi_idx, key="petro_nphi")
+                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="petro_depth")
+                gr_col = c2.selectbox("Gamma Ray (GR) *", cols_log, index=gr_idx, key="petro_gr")
+                rt_col = c3.selectbox("Resistivity (RT) *", cols_log, index=rt_idx, key="petro_rt")
+                rhob_col = c4.selectbox("Density (Optional)", cols_log, index=rhob_idx, key="petro_rhob")
+                nphi_col = c5.selectbox("Neutron (Optional)", cols_log, index=nphi_idx, key="petro_nphi")
                 
                 if st.button("⚙️ Run Formation Evaluation"):
-                    if "None" in [depth_col, gr_col, rt_col, rhob_col, nphi_col]:
-                        st.warning("⚠️ Please map all 5 curves to proceed with the analysis.")
+                    if "None" in [depth_col, gr_col, rt_col]:
+                        st.warning("⚠️ Depth, Gamma Ray (GR), and Resistivity (RT) are mandatory.")
                     else:
                         try:
-                            for col in [depth_col, gr_col, rt_col, rhob_col, nphi_col]:
-                                df_log[col] = pd.to_numeric(df_log[col], errors='coerce')
+                            df_work = df_log.copy()
+                            has_rhob = rhob_col != "None"
+                            has_nphi = nphi_col != "None"
+
+                            # تعويض القيم المفقودة بقيم افتراضية لتشغيل محرك Petrolib بأمان
+                            if not has_rhob:
+                                df_work['__DUMMY_RHOB__'] = 2.35
+                                active_rhob = '__DUMMY_RHOB__'
+                            else:
+                                active_rhob = rhob_col
+
+                            if not has_nphi:
+                                df_work['__DUMMY_NPHI__'] = 0.18
+                                active_nphi = '__DUMMY_NPHI__'
+                            else:
+                                active_nphi = nphi_col
+
+                            req_cols = [depth_col, gr_col, rt_col, active_rhob, active_nphi]
+                            for col in req_cols:
+                                df_work[col] = pd.to_numeric(df_work[col], errors='coerce')
                             
-                            df_log = df_log.dropna(subset=[depth_col, gr_col, rt_col, rhob_col, nphi_col])
+                            df_work = df_work.dropna(subset=[depth_col, gr_col, rt_col])
                             
-                            ztop = df_log[depth_col].min()
-                            zbot = df_log[depth_col].max()
+                            ztop = df_work[depth_col].min()
+                            zbot = df_work[depth_col].max()
                             
-                            pp = Quanti(df_log, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
-                                      depth_col, gr_col, rt_col, nphi_col, rhob_col, use_mean=True)
+                            pp = Quanti(df_work, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
+                                      depth_col, gr_col, rt_col, active_nphi, active_rhob, use_mean=True)
                             
-                            vsh_df = pp.vshale(method='larionov', show_plot=False)
-                            por_df = pp.porosity(method='density', show_plot=False)
-                            sw_df = pp.water_saturation(method='archie', show_plot=False)
+                            pp.vshale(method='larionov', show_plot=False)
+                            if has_rhob:
+                                pp.porosity(method='density', show_plot=False)
+                                pp.water_saturation(method='archie', show_plot=False)
+                                pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
+                                pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
+                                st.success("✅ Full Petrophysical Evaluation Completed!")
+                                st.markdown("##### 📊 Pay Summary Results")
+                                st.dataframe(pay_summary, use_container_width=True)
+                            else:
+                                st.info("ℹ️ Density log not provided: Calculated Vshale and plotted available logs (GR & Resistivity).")
                             
-                            flags = pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
-                            pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
+                            # بناء مسارات الرسم بناءً على المنحنيات المتوفرة فعلياً
+                            num_tracks = 3 if (has_rhob or has_nphi) else 2
+                            titles = ["Gamma Ray (GR)", "Resistivity (RT)", "Density & Neutron"] if num_tracks == 3 else ["Gamma Ray (GR)", "Resistivity (RT)"]
                             
-                            st.success("✅ Petrophysical Evaluation Completed Successfully!")
+                            st.markdown("##### 📈 Interactive Well Log Plot")
+                            fig_log = make_subplots(rows=1, cols=num_tracks, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=titles)
                             
-                            st.markdown("##### 📊 Pay Summary Results")
-                            st.dataframe(pay_summary, use_container_width=True)
+                            # Track 1: GR
+                            fig_log.add_trace(go.Scatter(x=df_work[gr_col], y=df_work[depth_col], name="GR", line=dict(color="#3fb950", width=1.5)), row=1, col=1)
                             
-                            st.markdown("##### 📈 Interactive Triple Combo")
-                            fig_log = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.02,
-                                                    subplot_titles=("GR & Vshale", "Resistivity & Sw", "Density & Neutron"))
-                            
-                            fig_log.add_trace(go.Scatter(x=df_log[gr_col], y=df_log[depth_col], name="GR", line=dict(color="green")), row=1, col=1)
-                            
-                            fig_log.add_trace(go.Scatter(x=df_log[rt_col], y=df_log[depth_col], name="RT", line=dict(color="red")), row=1, col=2)
+                            # Track 2: RT
+                            fig_log.add_trace(go.Scatter(x=df_work[rt_col], y=df_work[depth_col], name="RT", line=dict(color="#f85149", width=1.5)), row=1, col=2)
                             fig_log.update_xaxes(type="log", row=1, col=2)
                             
-                            fig_log.add_trace(go.Scatter(x=df_log[rhob_col], y=df_log[depth_col], name="RHOB", line=dict(color="red")), row=1, col=3)
-                            fig_log.add_trace(go.Scatter(x=df_log[nphi_col], y=df_log[depth_col], name="NPHI", line=dict(color="blue", dash='dash')), row=1, col=3)
-                            fig_log.update_xaxes(autorange="reversed", row=1, col=3)
+                            # Track 3: RHOB / NPHI (إن وجد أحدهما)
+                            if num_tracks == 3:
+                                if has_rhob:
+                                    fig_log.add_trace(go.Scatter(x=df_work[rhob_col], y=df_work[depth_col], name="RHOB", line=dict(color="#f85149", width=1.5)), row=1, col=3)
+                                if has_nphi:
+                                    fig_log.add_trace(go.Scatter(x=df_work[nphi_col], y=df_work[depth_col], name="NPHI", line=dict(color="#58a6ff", width=1.5, dash='dash')), row=1, col=3)
+                                fig_log.update_xaxes(autorange="reversed", row=1, col=3)
                             
-                            fig_log.update_yaxes(autorange="reversed")
+                            fig_log.update_yaxes(autorange="reversed", title_text="Depth")
                             fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                             
                             st.plotly_chart(fig_log, use_container_width=True)
@@ -413,7 +441,6 @@ with tab_petro:
                             st.error(f"⚠️ Error during evaluation: {e}")
         else:
             st.info("👈 Please upload a Well Log file (.las/.csv/.xlsx) from the sidebar to start petrophysical analysis.")
-
 # ================= TAB 1: AI-DCA =================
 with tab1:
     if prod_file:
