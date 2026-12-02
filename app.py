@@ -10,9 +10,10 @@ import base64
 import tempfile
 import os
 
-# محاولة استيراد مكتبة petrolib (معالجة الخطأ إذا لم تكن مثبتة)
+# محاولة استيراد مكتبات البتروفيزياء
 try:
     from petrolib.workflow import Quanti
+    import lasio
     PETROLIB_AVAILABLE = True
 except ImportError:
     PETROLIB_AVAILABLE = False
@@ -52,7 +53,7 @@ def metric_card(title, value, unit="", border_color="#007acc"):
         <h3 style="font-size: 26px; margin: 5px 0 0 0; font-weight: 800;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.8;">{unit}</span></h3>
     </div>
     """
-
+    
 def top_metric_pvt(title, value, unit=""):
     return f"""
     <div style="text-align: left; padding: 10px 0;">
@@ -91,13 +92,25 @@ def smart_read_ofm(uploaded_file):
         return None
 
 def read_log_data(uploaded_file):
-    """قراءة بيانات المجسات (Well Logs) من ملف CSV أو Excel"""
+    """دالة قراءة بيانات البئر تدعم ملفات LAS، CSV، و Excel"""
     try:
-        if uploaded_file.name.endswith('.csv'):
+        file_name = uploaded_file.name.lower()
+        if file_name.endswith('.las'):
+            # استخدام مكتبة lasio لقراءة ملفات LAS
+            bytes_data = uploaded_file.read().decode('utf-8')
+            las = lasio.read(bytes_data)
+            df = las.df()
+            # إعادة ضبط الـ Index ليصبح عمود العمق عموداً عادياً 
+            df.reset_index(inplace=True)
+            return df
+        elif file_name.endswith('.csv'):
             return pd.read_csv(uploaded_file)
-        else:
+        elif file_name.endswith(('.xls', '.xlsx')):
             return pd.read_excel(uploaded_file)
+        else:
+            return None
     except Exception as e:
+        st.error(f"Error reading file: {e}")
         return None
 
 # ================= 3. NEW DATA QC & SURVEILLANCE FUNCTIONS =================
@@ -232,9 +245,10 @@ with st.sidebar.expander("📂 2. Data Upload", expanded=True):
     prod_file = st.file_uploader("Upload Production CSV/Excel", type=['csv', 'xlsx'], key="prod_upload")
     
     st.markdown("<hr style='margin: 10px 0;'>", unsafe_allow_html=True)
-    st.markdown("<p style='font-size:13px; font-weight:600;'>B. Well Log Data</p>", unsafe_allow_html=True)
-    st.download_button(label="📥 Well Log Template", data=get_log_template_csv(), file_name="WellLog_Template.csv", mime="text/csv")
-    log_file = st.file_uploader("Upload Well Log CSV/Excel", type=['csv', 'xlsx'], key="log_upload")
+    st.markdown("<p style='font-size:13px; font-weight:600;'>B. Well Log Data (LAS/CSV)</p>", unsafe_allow_html=True)
+    st.download_button(label="📥 Log CSV Template", data=get_log_template_csv(), file_name="WellLog_Template.csv", mime="text/csv")
+    # دعم رفع ملفات LAS بالإضافة إلى CSV و Excel
+    log_file = st.file_uploader("Upload Well Log File (.las, .csv, .xlsx)", type=['las', 'csv', 'xlsx'], key="log_upload")
 
 with st.sidebar.expander("📂 3. Economics", expanded=True):
     oil_price = st.number_input("Oil Price ($/bbl)", value=65.0)
@@ -244,20 +258,6 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
 
 # TABS CONFIGURATION (NOW 7 TABS)
 tab_qc, tab_petro, tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔎 Data QC", "📑 Petrophysics", "📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT", "〰️ RelPerm", "🧮 Toolkit"])
-
-def arps_equation(t, qi, b, di):
-    b = max(b, 0.001)
-    return qi / ((1 + b * di * t)**(1/b))
-
-def format_plot_pvt(fig, title, y_title):
-    fig.update_layout(
-        title=title, xaxis_title="Pressure, psi", yaxis_title=y_title,
-        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', 
-        margin=dict(l=40, r=20, t=40, b=30), height=300,
-        xaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)'), 
-        yaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)')
-    )
-    return fig
 
 # ================= TAB QC =================
 with tab_qc:
@@ -329,7 +329,7 @@ with tab_qc:
 with tab_petro:
     st.markdown(f"#### 📑 Petrophysics & Log Analysis [{report_tag}]")
     if not PETROLIB_AVAILABLE:
-        st.error("⚠️ The 'petrolib' package is not installed. Please add it to your requirements.txt or install it using `pip install petrolib`.")
+        st.error("⚠️ Requirements missing. Please ensure `petrolib` and `lasio` are installed via requirements.txt.")
     else:
         if log_file:
             df_log = read_log_data(log_file)
@@ -338,15 +338,14 @@ with tab_petro:
                 
                 cols_log = ["None"] + list(df_log.columns)
                 
-                # Smart mapping for logs
                 d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx = 0, 0, 0, 0, 0
                 for i, col in enumerate(df_log.columns, start=1):
                     c = str(col).lower()
                     if d_idx == 0 and any(x in c for x in ['depth', 'md', 'tvd']): d_idx = i
                     elif gr_idx == 0 and any(x in c for x in ['gr', 'gamma']): gr_idx = i
-                    elif rt_idx == 0 and any(x in c for x in ['rt', 'res', 'lld']): rt_idx = i
-                    elif rhob_idx == 0 and any(x in c for x in ['rhob', 'den']): rhob_idx = i
-                    elif nphi_idx == 0 and any(x in c for x in ['nphi', 'neu']): nphi_idx = i
+                    elif rt_idx == 0 and any(x in c for x in ['rt', 'res', 'lld', 'ild']): rt_idx = i
+                    elif rhob_idx == 0 and any(x in c for x in ['rhob', 'den', 'zden']): rhob_idx = i
+                    elif nphi_idx == 0 and any(x in c for x in ['nphi', 'neu', 'cnc']): nphi_idx = i
 
                 c1, c2, c3, c4, c5 = st.columns(5)
                 depth_col = c1.selectbox("Depth", cols_log, index=d_idx)
@@ -360,7 +359,6 @@ with tab_petro:
                         st.warning("⚠️ Please map all 5 curves to proceed with the analysis.")
                     else:
                         try:
-                            # 1. تجهيز البيانات وتحويلها لأرقام
                             for col in [depth_col, gr_col, rt_col, rhob_col, nphi_col]:
                                 df_log[col] = pd.to_numeric(df_log[col], errors='coerce')
                             
@@ -369,55 +367,49 @@ with tab_petro:
                             ztop = df_log[depth_col].min()
                             zbot = df_log[depth_col].max()
                             
-                            # 2. استخدام Quanti من Petrolib كـ Calculation Engine
-                            # نمرر اسم وهمي للـ zone (مثل 'Res') لتجنب الأخطاء
                             pp = Quanti(df_log, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
                                       depth_col, gr_col, rt_col, nphi_col, rhob_col, use_mean=True)
                             
-                            # حساب المعاملات (show_plot=False لمنع تداخل رسومات Matplotlib مع Streamlit)
                             vsh_df = pp.vshale(method='larionov', show_plot=False)
                             por_df = pp.porosity(method='density', show_plot=False)
                             sw_df = pp.water_saturation(method='archie', show_plot=False)
                             
-                            # توليد ملخص السمك المنتج
                             flags = pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
                             pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
                             
                             st.success("✅ Petrophysical Evaluation Completed Successfully!")
                             
-                            # عرض Pay Summary
                             st.markdown("##### 📊 Pay Summary Results")
                             st.dataframe(pay_summary, use_container_width=True)
                             
-                            # 3. الرسم باستخدام Plotly ليتناسب مع الواجهة المظلمة
                             st.markdown("##### 📈 Interactive Triple Combo")
                             fig_log = make_subplots(rows=1, cols=3, shared_yaxes=True, horizontal_spacing=0.02,
                                                     subplot_titles=("GR & Vshale", "Resistivity & Sw", "Density & Neutron"))
                             
-                            # Track 1: GR
                             fig_log.add_trace(go.Scatter(x=df_log[gr_col], y=df_log[depth_col], name="GR", line=dict(color="green")), row=1, col=1)
                             
-                            # Track 2: RT (Log Scale)
                             fig_log.add_trace(go.Scatter(x=df_log[rt_col], y=df_log[depth_col], name="RT", line=dict(color="red")), row=1, col=2)
                             fig_log.update_xaxes(type="log", row=1, col=2)
                             
-                            # Track 3: RHOB and NPHI
                             fig_log.add_trace(go.Scatter(x=df_log[rhob_col], y=df_log[depth_col], name="RHOB", line=dict(color="red")), row=1, col=3)
                             fig_log.add_trace(go.Scatter(x=df_log[nphi_col], y=df_log[depth_col], name="NPHI", line=dict(color="blue", dash='dash')), row=1, col=3)
-                            # عادة في مسار النيوترون/كثافة، يتم عكس محور النيوترون
                             fig_log.update_xaxes(autorange="reversed", row=1, col=3)
                             
-                            fig_log.update_yaxes(autorange="reversed") # Depth increases downwards
-                            fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified")
+                            fig_log.update_yaxes(autorange="reversed")
+                            fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                             
                             st.plotly_chart(fig_log, use_container_width=True)
                             
                         except Exception as e:
                             st.error(f"⚠️ Error during evaluation: {e}")
         else:
-            st.info("👈 Please upload a Well Log file (CSV/Excel) from the sidebar to start petrophysical analysis.")
+            st.info("👈 Please upload a Well Log file (.las/.csv/.xlsx) from the sidebar to start petrophysical analysis.")
 
 # ================= TAB 1: AI-DCA =================
+def arps_equation(t, qi, b, di):
+    b = max(b, 0.001)
+    return qi / ((1 + b * di * t)**(1/b))
+
 with tab1:
     if prod_file:
         df = smart_read_ofm(prod_file)
@@ -601,16 +593,6 @@ with tab3:
             fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#b87333', width=3), name='Bo'))
             fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
             st.plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""), use_container_width=True, theme="streamlit")
-            
-        st.markdown("<h4 style='color: #c9d1d9; margin-top: 15px;'>Results table</h4>", unsafe_allow_html=True)
-        df_results = pd.DataFrame({
-            "Pressure (psi)": np.round(p_arr, 1),
-            "z-factor": np.round(z_arr, 4),
-            "Bg (rcf/scf)": np.round(bg_arr, 5),
-            "Rs (scf/STB)": np.round(rs_arr, 0),
-            "Bo (bbl/STB)": np.round(bo_arr, 3)
-        })
-        st.dataframe(df_results, use_container_width=True, height=250)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
