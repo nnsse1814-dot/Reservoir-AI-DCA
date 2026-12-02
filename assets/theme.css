@@ -631,11 +631,11 @@ code {
     box-shadow: inset 0 0 0 1px rgba(121, 165, 255, 0.2), 0 4px 14px rgba(28, 65, 134, 0.16);
 }
 
-.stTabs [data-baseweb="tab-highlight"] {
+.stTabs [role="tablist"] [data-baseweb="tab-highlight"] {
     display: none;
 }
 
-.stTabs [data-baseweb="tab-border"] {
+.stTabs [role="tablist"] [data-baseweb="tab-border"] {
     display: none;
 }
 
@@ -895,7 +895,8 @@ code {
     font-size: 10.5px;
 }
 
-[data-testid="stFileUploaderFile"] {
+[data-testid="stFileUploaderFile"],
+[data-testid="stFileUploaderDropzoneInstructions"] + div {
     color: #b8c8da;
     background: #101e30;
     border-radius: 9px;
