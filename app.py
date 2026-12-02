@@ -336,18 +336,41 @@ with tab_qc:
 
 # ================= TAB PETROPHYSICS =================
 with tab_petro:
-    st.markdown(f"#### 📑 Petrophysics & Log Analysis [{report_tag}]")
+    st.markdown(f"#### 📑 Advanced Petrophysics & ML Log Analysis [{report_tag}]")
     if not PETROLIB_AVAILABLE:
-        st.error("⚠️ Requirements missing. Please ensure `petrolib` and `lasio` are installed via requirements.txt.")
+        st.error("⚠️ Requirements missing. Please ensure `petrolib`, `lasio`, and `scikit-learn` are installed via requirements.txt.")
     else:
         if log_file:
-            df_log = read_log_data(log_file)
+            # قراءة الملف مع الاحتفاظ بمعلومات الـ LAS Header إن وجدت
+            las_header_info = {}
+            try:
+                if log_file.name.lower().endswith('.las'):
+                    log_file.seek(0)
+                    raw_las = lasio.read(log_file.read().decode('utf-8', errors='replace'))
+                    df_log = raw_las.df().reset_index()
+                    for item in raw_las.well:
+                        las_header_info[item.mnemonic] = f"{item.value} ({item.descr})"
+                else:
+                    log_file.seek(0)
+                    df_log = read_log_data(log_file)
+            except Exception as e:
+                st.error(f"Error reading log file: {e}")
+                df_log = None
+
             if df_log is not None and not df_log.empty:
-                st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Map your log curves to perform formation evaluation. Density & Neutron are optional if missing from the LAS file.</p>", unsafe_allow_html=True)
-                
+                # 1. عرض معلومات رأس البئر (LAS Header) في قائمة قابلة للطي
+                if las_header_info:
+                    with st.expander("📋 Well Header & Curve Metadata (LAS Info)", expanded=False):
+                        h_cols = st.columns(3)
+                        items = list(las_header_info.items())
+                        for idx, (k, v) in enumerate(items[:9]):
+                            h_cols[idx % 3].markdown(f"**{k}:** `{v}`")
+
+                # 2. ربط المنحنيات (Curve Mapping)
+                st.markdown("<h5 style='color: #007acc; font-weight: 600;'>1. Curve Mapping</h5>", unsafe_allow_html=True)
                 cols_log = ["None"] + list(df_log.columns)
                 
-                d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx = 0, 0, 0, 0, 0
+                d_idx, gr_idx, rt_idx, rhob_idx, nphi_idx, dt_idx = 0, 0, 0, 0, 0, 0
                 for i, col in enumerate(df_log.columns, start=1):
                     c = str(col).lower()
                     if d_idx == 0 and any(x in c for x in ['dept', 'depth', 'md', 'tvd']): d_idx = i
@@ -355,114 +378,273 @@ with tab_petro:
                     elif rt_idx == 0 and any(x in c for x in ['rt', 'res', 'lld', 'ild', 'rd', 'atr', 'deep']): rt_idx = i
                     elif rhob_idx == 0 and any(x in c for x in ['rhob', 'rhoz', 'den', 'zden', 'bden']): rhob_idx = i
                     elif nphi_idx == 0 and any(x in c for x in ['nphi', 'tnph', 'neu', 'cnc', 'npor', 'cnl']): nphi_idx = i
+                    elif dt_idx == 0 and any(x in c for x in ['dt', 'ac', 'sonic', 'dtc']): dt_idx = i
 
-                c1, c2, c3, c4, c5 = st.columns(5)
-                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="petro_depth")
-                gr_col = c2.selectbox("Gamma Ray (GR) *", cols_log, index=gr_idx, key="petro_gr")
-                rt_col = c3.selectbox("Resistivity (RT) *", cols_log, index=rt_idx, key="petro_rt")
-                rhob_col = c4.selectbox("Density (Optional)", cols_log, index=rhob_idx, key="petro_rhob")
-                nphi_col = c5.selectbox("Neutron (Optional)", cols_log, index=nphi_idx, key="petro_nphi")
-                
-                if st.button("⚙️ Run Formation Evaluation"):
-                    if "None" in [depth_col, gr_col, rt_col]:
-                        st.warning("⚠️ Depth, Gamma Ray (GR), and Resistivity (RT) are mandatory.")
-                    else:
-                        try:
-                            df_work = df_log.copy()
-                            has_rhob = rhob_col != "None"
-                            has_nphi = nphi_col != "None"
+                c1, c2, c3, c4, c5, c6 = st.columns(6)
+                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="p_dept")
+                gr_col = c2.selectbox("Gamma Ray *", cols_log, index=gr_idx, key="p_gr")
+                rt_col = c3.selectbox("Resistivity *", cols_log, index=rt_idx, key="p_rt")
+                rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx, key="p_rhob")
+                nphi_col = c5.selectbox("Neutron (NPHI)", cols_log, index=nphi_idx, key="p_nphi")
+                dt_col = c6.selectbox("Sonic (DT)", cols_log, index=dt_idx, key="p_dt")
 
-                            # تنظيف القيم الشاذة الشائعة في LAS مثل -999.25
-                            df_work.replace([-999.25, -999, -9999], np.nan, inplace=True)
+                # 3. إعدادات التقييم البتروفيزيائي ونقاط القطع
+                with st.expander("⚙️ 2. Petrophysical Parameters, Archie Constants & Net Pay Cut-offs", expanded=True):
+                    p1, p2, p3, p4 = st.columns(4)
+                    vsh_method = p1.selectbox("Vshale Method", ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"])
+                    por_method = p2.selectbox("Porosity Method", ["Density", "Neutron-Density (RMS)", "Sonic (Wyllie)"])
+                    rho_ma = p3.number_input("Matrix Density (g/cc)", value=2.65, step=0.01, help="2.65 Sandstone, 2.71 Limestone, 2.87 Dolomite")
+                    rho_fl = p4.number_input("Fluid Density (g/cc)", value=1.00, step=0.05)
 
-                            for col in [depth_col, gr_col, rt_col]:
-                                df_work[col] = pd.to_numeric(df_work[col], errors='coerce')
-                            
-                            if has_rhob:
-                                df_work[rhob_col] = pd.to_numeric(df_work[rhob_col], errors='coerce')
+                    a1, a2, a3, a4 = st.columns(4)
+                    rw_val = a1.number_input("Water Resistivity Rw (ohm.m)", value=0.05, step=0.01, format="%.3f")
+                    archie_a = a2.number_input("Tortuosity Factor (a)", value=1.0, step=0.1)
+                    archie_m = a3.number_input("Cementation Exponent (m)", value=2.0, step=0.1)
+                    archie_n = a4.number_input("Saturation Exponent (n)", value=2.0, step=0.1)
+
+                    cut1, cut2, cut3 = st.columns(3)
+                    vsh_cut = cut1.slider("Max Vshale Cut-off", 0.10, 0.80, 0.40, 0.05)
+                    por_cut = cut2.slider("Min Porosity Cut-off", 0.03, 0.30, 0.10, 0.01)
+                    sw_cut = cut3.slider("Max Sw Cut-off", 0.20, 0.90, 0.50, 0.05)
+
+                # تقسيم العرض إلى تبويبات فرعية احترافية
+                sub_eval, sub_xplot, sub_ml = st.tabs(["📊 Formation Evaluation & 5-Track Log", "💠 Lithology Crossplots", "🤖 Machine Learning (Log Prediction & Electrofacies)"])
+
+                # تنظيف البيانات الأساسي
+                df_work = df_log.copy()
+                df_work.replace([-999.25, -999, -9999], np.nan, inplace=True)
+                if depth_col != "None" and gr_col != "None" and rt_col != "None":
+                    for col in [depth_col, gr_col, rt_col, rhob_col, nphi_col, dt_col]:
+                        if col != "None" and col in df_work.columns:
+                            df_work[col] = pd.to_numeric(df_work[col], errors='coerce')
+                    df_work = df_work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col).reset_index(drop=True)
+
+                    # اختيار نطاق العمق (Zone Interval)
+                    min_d, max_d = float(df_work[depth_col].min()), float(df_work[depth_col].max())
+                    z_range = st.slider("🎯 Target Zone Depth Interval", min_d, max_d, (min_d, max_d))
+                    df_zone = df_work[(df_work[depth_col] >= z_range[0]) & (df_work[depth_col] <= z_range[1])].copy()
+
+                    # ---------------- SUB-TAB 1: EVALUATION & 5-TRACK LOG ----------------
+                    with sub_eval:
+                        if st.button("🚀 Run Comprehensive Petrophysical Evaluation"):
+                            if df_zone.empty:
+                                st.error("⚠️ Selected depth interval has no valid data.")
                             else:
-                                df_work['__DUMMY_RHOB__'] = 2.35
-                                
-                            if has_nphi:
-                                df_work[nphi_col] = pd.to_numeric(df_work[nphi_col], errors='coerce')
-                            else:
-                                df_work['__DUMMY_NPHI__'] = 0.18
+                                # 1. حساب Vshale
+                                gr_min, gr_max = df_zone[gr_col].quantile(0.05), df_zone[gr_col].quantile(0.95)
+                                igr = np.clip((df_zone[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
+                                if vsh_method == "Larionov (Tertiary)":
+                                    df_zone['VSH'] = 0.083 * (2**(3.7 * igr) - 1)
+                                elif vsh_method == "Larionov (Older Rocks)":
+                                    df_zone['VSH'] = 0.33 * (2**(2 * igr) - 1)
+                                elif vsh_method == "Clavier":
+                                    df_zone['VSH'] = 1.7 - np.sqrt(3.38 - (igr + 0.7)**2)
+                                elif vsh_method == "Steiber":
+                                    df_zone['VSH'] = igr / (3 - 2 * igr)
+                                else:
+                                    df_zone['VSH'] = igr
+                                df_zone['VSH'] = np.clip(df_zone['VSH'], 0, 1)
 
-                            df_work = df_work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col)
+                                # 2. حساب Porosity (PHIT & PHIE)
+                                has_rhob = rhob_col != "None" and df_zone[rhob_col].notna().sum() > 5
+                                has_nphi = nphi_col != "None" and df_zone[nphi_col].notna().sum() > 5
+                                has_dt = dt_col != "None" and df_zone[dt_col].notna().sum() > 5
 
-                            if df_work.empty:
-                                st.error("⚠️ No valid numeric rows found after cleaning null values (-999.25).")
-                            else:
-                                active_rhob = rhob_col if has_rhob else '__DUMMY_RHOB__'
-                                active_nphi = nphi_col if has_nphi else '__DUMMY_NPHI__'
+                                if por_method == "Density" and has_rhob:
+                                    df_zone['PHIT'] = np.clip((rho_ma - df_zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                elif por_method == "Neutron-Density (RMS)" and has_rhob and has_nphi:
+                                    phid = np.clip((rho_ma - df_zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                    phin = np.clip(df_zone[nphi_col], 0.001, 0.45)
+                                    df_zone['PHIT'] = np.sqrt((phid**2 + phin**2) / 2)
+                                elif por_method == "Sonic (Wyllie)" and has_dt:
+                                    df_zone['PHIT'] = np.clip((df_zone[dt_col] - 55.5) / (189.0 - 55.5), 0.001, 0.45)
+                                elif has_rhob:
+                                    df_zone['PHIT'] = np.clip((rho_ma - df_zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                else:
+                                    # تقدير أولي في حال غياب مسجلات المسامية
+                                    df_zone['PHIT'] = np.clip(0.22 * (1 - df_zone['VSH']), 0.01, 0.35)
+                                    st.info("ℹ️ No porosity log (RHOB/NPHI/DT) found; estimated PHIT from clean sand baseline.")
 
-                                # إعداد الـ DataFrame بحيث يكون العمق هو الـ Index كما تتطلبه مكتبة petrolib
-                                df_petro = df_work.set_index(depth_col, drop=False)
-                                ztop = float(df_work[depth_col].min())
-                                zbot = float(df_work[depth_col].max())
+                                phish = 0.08
+                                df_zone['PHIE'] = np.clip(df_zone['PHIT'] - (df_zone['VSH'] * phish), 0.001, 0.45)
 
-                                try:
-                                    pp = Quanti(df_petro, ['Res_Zone'], [ztop], [zbot], ['Formation'], 
-                                                depth_col, gr_col, rt_col, active_nphi, active_rhob, use_mean=True)
-                                    vsh_res = pp.vshale(method='larionov', show_plot=False)
-                                    df_work['VSH'] = np.clip(vsh_res['VSH'].values if isinstance(vsh_res, pd.DataFrame) and 'VSH' in vsh_res else (df_work[gr_col] - df_work[gr_col].min()) / (df_work[gr_col].max() - df_work[gr_col].min() + 1e-9), 0, 1)
+                                # 3. حساب Water Saturation (Archie)
+                                rt_clean = df_zone[rt_col].clip(lower=0.01)
+                                sw_archie = ((archie_a * rw_val) / ((df_zone['PHIE']**archie_m) * rt_clean))**(1 / archie_n)
+                                df_zone['SW'] = np.clip(sw_archie, 0.0, 1.0)
 
-                                    if has_rhob:
-                                        pp.porosity(method='density', show_plot=False)
-                                        pp.water_saturation(method='archie', show_plot=False)
-                                        pp.flags(por_cutoff=0.12, vsh_cutoff=0.4, sw_cutoff=0.5, show_plot=False)
-                                        pay_summary = pp.paySummary(name=well_name if well_name else 'Well_X')
-                                        st.success("✅ Full Petrophysical Evaluation Completed via Petrolib!")
-                                        st.markdown("##### 📊 Pay Summary Results")
-                                        st.dataframe(pay_summary, use_container_width=True)
-                                    else:
-                                        st.success("✅ Vshale & Log Evaluation Completed! (Upload Density log for full Net Pay summary)")
-                                except Exception:
-                                    # حساب احتياطي مباشر إذا رفض Quanti نطاق العمق في ملف LAS
-                                    gr_min, gr_max = df_work[gr_col].quantile(0.05), df_work[gr_col].quantile(0.95)
-                                    igr = np.clip((df_work[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
-                                    df_work['VSH'] = 0.33 * (2**(2 * igr) - 1)
-                                    st.success("✅ Vshale (Larionov) & Log Evaluation Completed!")
+                                # 4. تحديد Net Pay & Net Reservoir Flags
+                                df_zone['NET_RES'] = ((df_zone['VSH'] <= vsh_cut) & (df_zone['PHIE'] >= por_cut)).astype(int)
+                                df_zone['NET_PAY'] = ((df_zone['NET_RES'] == 1) & (df_zone['SW'] <= sw_cut)).astype(int)
 
-                                # عرض ملخص سريع للأعماق و Vshale
-                                m1, m2, m3 = st.columns(3)
-                                m1.markdown(metric_card("Top Depth", f"{ztop:,.1f}", "", "#58a6ff"), unsafe_allow_html=True)
-                                m2.markdown(metric_card("Bottom Depth", f"{zbot:,.1f}", "", "#58a6ff"), unsafe_allow_html=True)
-                                m3.markdown(metric_card("Avg Vshale", f"{df_work['VSH'].mean()*100:.1f}", "%", "#3fb950"), unsafe_allow_html=True)
+                                step = np.median(np.diff(df_zone[depth_col])) if len(df_zone) > 1 else 0.5
+                                gross_thick = z_range[1] - z_range[0]
+                                net_res_thick = df_zone['NET_RES'].sum() * step
+                                net_pay_thick = df_zone['NET_PAY'].sum() * step
+                                ntg = (net_pay_thick / gross_thick * 100) if gross_thick > 0 else 0
 
-                                # رسم المسارات التفاعلية (GR + Vshale + RT + RHOB/NPHI)
-                                num_tracks = 4 if (has_rhob or has_nphi) else 3
-                                titles = ["Gamma Ray (GR)", "Vshale (frac)", "Resistivity (RT)", "Density & Neutron"] if num_tracks == 4 else ["Gamma Ray (GR)", "Vshale (frac)", "Resistivity (RT)"]
-                                
-                                st.markdown("##### 📈 Interactive Well Log Plot")
-                                fig_log = make_subplots(rows=1, cols=num_tracks, shared_yaxes=True, horizontal_spacing=0.03, subplot_titles=titles)
-                                
+                                pay_df = df_zone[df_zone['NET_PAY'] == 1]
+                                avg_por = pay_df['PHIE'].mean() * 100 if not pay_df.empty else 0
+                                avg_sw = pay_df['SW'].mean() * 100 if not pay_df.empty else 0
+                                avg_vsh = pay_df['VSH'].mean() * 100 if not pay_df.empty else 0
+
+                                # عرض البطاقات الهندسية (Pay Summary Cards)
+                                st.markdown("##### 📊 Reservoir & Net Pay Summary")
+                                m1, m2, m3, m4, m5, m6 = st.columns(6)
+                                m1.markdown(metric_card("Gross Thickness", f"{gross_thick:.1f}", "ft/m", "#8b949e"), unsafe_allow_html=True)
+                                m2.markdown(metric_card("Net Reservoir", f"{net_res_thick:.1f}", "ft/m", "#58a6ff"), unsafe_allow_html=True)
+                                m3.markdown(metric_card("Net Pay", f"{net_pay_thick:.1f}", "ft/m", "#3fb950"), unsafe_allow_html=True)
+                                m4.markdown(metric_card("Net-to-Gross", f"{ntg:.1f}", "%", "#d29922"), unsafe_allow_html=True)
+                                m5.markdown(metric_card("Pay Avg Porosity", f"{avg_por:.1f}", "%", "#3fb950"), unsafe_allow_html=True)
+                                m6.markdown(metric_card("Pay Avg Sw", f"{avg_sw:.1f}", "%", "#f85149"), unsafe_allow_html=True)
+
+                                # زر تصدير نتائج التقييم (CSV)
+                                export_cols = [depth_col, gr_col, rt_col, 'VSH', 'PHIT', 'PHIE', 'SW', 'NET_RES', 'NET_PAY']
+                                st.download_button(
+                                    label="📥 Download Interpreted Log Results (CSV)",
+                                    data=df_zone[export_cols].to_csv(index=False).encode('utf-8'),
+                                    file_name=f"Petrophysics_Eval_{well_name if well_name else 'Well'}.csv",
+                                    mime="text/csv"
+                                )
+
+                                # رسم 5 مسارات متكاملة (5-Track Composite Plot)
+                                st.markdown("##### 📈 5-Track Composite Petrophysical Log")
+                                fig_5 = make_subplots(
+                                    rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02,
+                                    column_widths=[0.20, 0.18, 0.22, 0.22, 0.18],
+                                    subplot_titles=("GR", "Vshale", "Resistivity (RT)", "Porosity (PHIE)", "Sw & Net Pay")
+                                )
+
                                 # Track 1: GR
-                                fig_log.add_trace(go.Scatter(x=df_work[gr_col], y=df_work[depth_col], name="GR", line=dict(color="#3fb950", width=1.5)), row=1, col=1)
-                                
-                                # Track 2: Vshale
-                                fig_log.add_trace(go.Scatter(x=df_work['VSH'], y=df_work[depth_col], name="Vshale", fill='tozerox', line=dict(color="#d29922", width=1.5)), row=1, col=2)
-                                fig_log.update_xaxes(range=[0, 1], row=1, col=2)
+                                fig_5.add_trace(go.Scatter(x=df_zone[gr_col], y=df_zone[depth_col], name="GR", line=dict(color="#3fb950", width=1.5)), row=1, col=1)
+                                fig_5.add_vline(x=gr_min, line_dash="dot", line_color="yellow", row=1, col=1)
+                                fig_5.add_vline(x=gr_max, line_dash="dot", line_color="gray", row=1, col=1)
 
-                                # Track 3: RT
-                                fig_log.add_trace(go.Scatter(x=df_work[rt_col], y=df_work[depth_col], name="RT", line=dict(color="#f85149", width=1.5)), row=1, col=3)
-                                fig_log.update_xaxes(type="log", row=1, col=3)
+                                # Track 2: Vshale
+                                fig_5.add_trace(go.Scatter(x=df_zone['VSH'], y=df_zone[depth_col], name="Vshale", fill='tozerox', fillcolor='rgba(210, 153, 34, 0.3)', line=dict(color="#d29922", width=1.5)), row=1, col=2)
+                                fig_5.add_vline(x=vsh_cut, line_dash="dash", line_color="#f85149", row=1, col=2)
+                                fig_5.update_xaxes(range=[0, 1], row=1, col=2)
+
+                                # Track 3: Resistivity (Log)
+                                fig_5.add_trace(go.Scatter(x=df_zone[rt_col], y=df_zone[depth_col], name="RT", line=dict(color="#f85149", width=1.5)), row=1, col=3)
+                                fig_5.update_xaxes(type="log", row=1, col=3)
+
+                                # Track 4: Porosity
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIT'], y=df_zone[depth_col], name="PHIT", line=dict(color="#8b949e", width=1, dash='dot')), row=1, col=4)
+                                fig_5.add_trace(go.Scatter(x=df_zone['PHIE'], y=df_zone[depth_col], name="PHIE", fill='tozerox', fillcolor='rgba(88, 166, 255, 0.3)', line=dict(color="#58a6ff", width=1.5)), row=1, col=4)
+                                fig_5.add_vline(x=por_cut, line_dash="dash", line_color="#f85149", row=1, col=4)
+                                fig_5.update_xaxes(range=[0.4, 0], row=1, col=4)
+
+                                # Track 5: Sw & Net Pay Flag
+                                fig_5.add_trace(go.Scatter(x=df_zone['SW'], y=df_zone[depth_col], name="Sw", fill='tozerox', fillcolor='rgba(79, 163, 255, 0.35)', line=dict(color="#4FA3FF", width=1.5)), row=1, col=5)
+                                fig_5.add_trace(go.Scatter(x=df_zone['NET_PAY'], y=df_zone[depth_col], name="Net Pay Flag", fill='tozerox', fillcolor='rgba(63, 185, 80, 0.45)', line=dict(color="#3fb950", width=0.5)), row=1, col=5)
+                                fig_5.add_vline(x=sw_cut, line_dash="dash", line_color="#f85149", row=1, col=5)
+                                fig_5.update_xaxes(range=[1, 0], row=1, col=5)
+
+                                fig_5.update_yaxes(autorange="reversed", title_text="Depth")
+                                fig_5.update_layout(height=850, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', legend=dict(orientation="h", y=1.05))
+                                st.plotly_chart(fig_5, use_container_width=True)
+
+                    # ---------------- SUB-TAB 2: CROSSPLOTS ----------------
+                    with sub_xplot:
+                        st.markdown("##### 💠 Petrophysical Crossplots (Lithology & Fluid Identification)")
+                        xp1, xp2 = st.columns(2)
+                        with xp1:
+                            if rhob_col != "None" and nphi_col != "None":
+                                fig_nd = go.Figure(data=go.Scatter(
+                                    x=df_zone[nphi_col], y=df_zone[rhob_col], mode='markers',
+                                    marker=dict(size=6, color=df_zone[gr_col], colorscale='Viridis', showscale=True, colorbar=dict(title="GR")),
+                                    text=df_zone[depth_col], hovertemplate="NPHI: %{x:.3f}<br>RHOB: %{y:.3f}<br>Depth: %{text}"
+                                ))
+                                fig_nd.update_yaxes(autorange="reversed", title_text="Bulk Density RHOB (g/cc)")
+                                fig_nd.update_xaxes(title_text="Neutron Porosity NPHI (v/v)")
+                                fig_nd.update_layout(title="Neutron-Density Crossplot (Colored by GR)", height=450, template="plotly_dark", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                st.plotly_chart(fig_nd, use_container_width=True)
+                            else:
+                                st.info("ℹ️ Map both Density (RHOB) and Neutron (NPHI) to view the Neutron-Density Crossplot.")
+
+                        with xp2:
+                            # Pickett Plot (Log RT vs Log Porosity proxy or GR vs RT)
+                            fig_gr_rt = go.Figure(data=go.Scatter(
+                                x=df_zone[gr_col], y=df_zone[rt_col], mode='markers',
+                                marker=dict(size=6, color=df_zone[depth_col], colorscale='Plasma', showscale=True, colorbar=dict(title="Depth"))
+                            ))
+                            fig_gr_rt.update_yaxes(type="log", title_text="Resistivity RT (ohm.m)")
+                            fig_gr_rt.update_xaxes(title_text="Gamma Ray GR (API)")
+                            fig_gr_rt.update_layout(title="GR vs Resistivity Diagnostic Plot", height=450, template="plotly_dark", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                            st.plotly_chart(fig_gr_rt, use_container_width=True)
+
+                    # ---------------- SUB-TAB 3: MACHINE LEARNING ----------------
+                    with sub_ml:
+                        st.markdown("##### 🤖 Machine Learning Suite (Log Prediction & Electrofacies)")
+                        from sklearn.ensemble import RandomForestRegressor
+                        from sklearn.cluster import KMeans
+                        from sklearn.preprocessing import StandardScaler
+                        from sklearn.metrics import r2_score
+
+                        ml_col1, ml_col2 = st.columns(2)
+
+                        # 1. التنبؤ بسجل مفقود أو تكميل الفجوات (Synthetic Log Prediction)
+                        with ml_col1:
+                            st.markdown("**1️⃣ Synthetic Log Prediction (Random Forest AI)**")
+                            avail_curves = [c for c in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if c != "None" and c in df_work.columns]
+                            if len(avail_curves) >= 2:
+                                target_curve = st.selectbox("Select Target Curve to Predict / Fill Gaps", avail_curves, index=len(avail_curves)-1)
+                                feature_curves = [c for c in avail_curves if c != target_curve]
                                 
-                                # Track 4: RHOB / NPHI
-                                if num_tracks == 4:
-                                    if has_rhob:
-                                        fig_log.add_trace(go.Scatter(x=df_work[rhob_col], y=df_work[depth_col], name="RHOB", line=dict(color="#f85149", width=1.5)), row=1, col=4)
-                                    if has_nphi:
-                                        fig_log.add_trace(go.Scatter(x=df_work[nphi_col], y=df_work[depth_col], name="NPHI", line=dict(color="#58a6ff", width=1.5, dash='dash')), row=1, col=4)
-                                    fig_log.update_xaxes(autorange="reversed", row=1, col=4)
-                                
-                                fig_log.update_yaxes(autorange="reversed", title_text="Depth")
-                                fig_log.update_layout(height=800, template="plotly_dark", hovermode="y unified", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-                                
-                                st.plotly_chart(fig_log, use_container_width=True)
-                            
-                        except Exception as e:
-                            st.error(f"⚠️ Error during evaluation: {e}")
+                                if st.button("🧠 Train AI & Predict Curve"):
+                                    df_ml = df_work[[depth_col] + avail_curves].copy()
+                                    train_df = df_ml.dropna(subset=avail_curves)
+                                    
+                                    if len(train_df) > 20:
+                                        X_train = train_df[feature_curves]
+                                        y_train = train_df[target_curve]
+                                        
+                                        rf = RandomForestRegressor(n_estimators=100, random_state=42)
+                                        rf.fit(X_train, y_train)
+                                        
+                                        r2 = r2_score(y_train, rf.predict(X_train))
+                                        valid_pred_rows = df_ml.dropna(subset=feature_curves).copy()
+                                        valid_pred_rows['Predicted'] = rf.predict(valid_pred_rows[feature_curves])
+                                        
+                                        st.success(f"✅ Model Trained! Training Accuracy (R²): **{r2:.3f}**")
+                                        
+                                        fig_ml = go.Figure()
+                                        fig_ml.add_trace(go.Scatter(x=train_df[target_curve], y=train_df[depth_col], name=f"Actual {target_curve}", line=dict(color="#58a6ff", width=1.5)))
+                                        fig_ml.add_trace(go.Scatter(x=valid_pred_rows['Predicted'], y=valid_pred_rows[depth_col], name=f"AI Predicted {target_curve}", line=dict(color="#f85149", width=1.5, dash='dash')))
+                                        fig_ml.update_yaxes(autorange="reversed", title_text="Depth")
+                                        fig_ml.update_layout(title=f"AI Synthetic Log: {target_curve}", height=500, template="plotly_dark", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                        st.plotly_chart(fig_ml, use_container_width=True)
+                                    else:
+                                        st.warning("⚠️ Not enough overlapping valid rows to train the ML model.")
+                            else:
+                                st.info("Upload at least 2 valid curves to use ML Log Prediction.")
+
+                        # 2. التصنيف الآلي للسحنات (Electrofacies Clustering - KMeans)
+                        with ml_col2:
+                            st.markdown("**2️⃣ Unsupervised Electrofacies Clustering (K-Means)**")
+                            n_facies = st.slider("Number of Electrofacies (Clusters)", 2, 6, 4)
+                            if st.button("🔬 Classify Rock Electrofacies"):
+                                cluster_df = df_zone[[depth_col] + avail_curves].dropna().copy()
+                                if len(cluster_df) > 10:
+                                    scaler = StandardScaler()
+                                    X_scaled = scaler.fit_transform(cluster_df[avail_curves])
+                                    
+                                    kmeans = KMeans(n_clusters=n_facies, random_state=42, n_init=10)
+                                    cluster_df['Facies'] = kmeans.fit_predict(X_scaled) + 1
+                                    
+                                    st.success(f"✅ Classified {len(cluster_df)} depth points into {n_facies} Electrofacies!")
+                                    
+                                    fig_fac = make_subplots(rows=1, cols=2, shared_yaxes=True, column_widths=[0.6, 0.4], subplot_titles=("GR Response", "AI Electrofacies"))
+                                    fig_fac.add_trace(go.Scatter(x=cluster_df[gr_col], y=cluster_df[depth_col], name="GR", line=dict(color="#3fb950")), row=1, col=1)
+                                    fig_fac.add_trace(go.Bar(x=np.ones(len(cluster_df)), y=cluster_df[depth_col], orientation='h', marker=dict(color=cluster_df['Facies'], colorscale='Turbo'), name="Facies"), row=1, col=2)
+                                    fig_fac.update_yaxes(autorange="reversed", title_text="Depth")
+                                    fig_fac.update_layout(height=500, template="plotly_dark", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+                                    st.plotly_chart(fig_fac, use_container_width=True)
+                                else:
+                                    st.warning("⚠️ Insufficient data points for clustering.")
+                else:
+                    st.warning("⚠️ Please map Depth, Gamma Ray, and Resistivity columns above.")
         else:
             st.info("👈 Please upload a Well Log file (.las/.csv/.xlsx) from the sidebar to start petrophysical analysis.")
 # ================= TAB 1: AI-DCA =================
