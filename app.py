@@ -242,7 +242,7 @@ def download_csv(label: str, frame: pd.DataFrame, filename: str, key: str) -> No
 
 
 # -----------------------------------------------------------------------------
-# Data readers and demonstration data
+# Data readers
 # -----------------------------------------------------------------------------
 
 def smart_read_ofm(uploaded_file) -> pd.DataFrame | None:
@@ -280,7 +280,8 @@ def read_log_data(uploaded_file) -> pd.DataFrame | None:
                 st.error(L("Install lasio to read LAS files.", "ثبّت مكتبة lasio لقراءة ملفات LAS."))
                 return None
             text = uploaded_file.read().decode("utf-8", errors="replace")
-            return lasio.read(text).df().reset_index()
+            # Added `string=text` to fix lasio silent failure issue
+            return lasio.read(string=text).df().reset_index()
         if name.endswith(".csv"):
             return pd.read_csv(uploaded_file)
         if name.endswith((".xls", ".xlsx")):
@@ -289,27 +290,6 @@ def read_log_data(uploaded_file) -> pd.DataFrame | None:
     except Exception as exc:
         st.error(f"{L('Could not read well log', 'تعذر قراءة المجس البئري')}: {exc}")
         return None
-
-
-def demo_production() -> pd.DataFrame:
-    rows = []
-    for index in range(540):
-        date = pd.Timestamp("2024-01-01") + pd.Timedelta(days=index)
-        oil = max(40, 1520 * np.exp(-0.0019 * index) * (1 + .025 * np.sin(index / 23)) + 16 * np.sin(index / 9))
-        water = 155 + .31 * index + 12 * np.sin(index / 17)
-        gas = oil * (.43 + index / 4500)
-        rows.append([date, 0 if index % 97 == 0 else 1.5 if index % 61 == 0 else 24, oil, water, gas])
-    return pd.DataFrame(rows, columns=["Date", "On-Stream Hrs", "Oil Rate (STB/D)", "Water Rate (STB/D)", "Gas Rate (Mscf/D)"])
-
-
-def demo_log() -> pd.DataFrame:
-    rows = []
-    for index in range(400):
-        depth = 3000 + index * .5
-        gr = max(12, 35 + 27 * np.sin(index / 29) + 12 * np.sin(index / 7))
-        clean = np.clip((95 - gr) / 80, 0, 1)
-        rows.append([depth, gr, max(.4, 2.2 + clean * 34 + 8 * np.sin(index / 18)), 2.68 - clean * .38 + .025 * np.sin(index / 11), .055 + clean * .19 + .012 * np.cos(index / 15), 60 + clean * 34])
-    return pd.DataFrame(rows, columns=["DEPTH", "GR", "RT", "RHOB", "NPHI", "DT"])
 
 
 def production_upload(key: str) -> None:
@@ -324,9 +304,6 @@ def production_upload(key: str) -> None:
     with right:
         template = pd.DataFrame({"Date": ["2026-01-01", "2026-01-02"], "On-Stream Hrs": [24, 24], "Oil Rate (STB/D)": [1500, 1485.5], "Water Rate (STB/D)": [200, 210], "Gas Rate (Mscf/D)": [500, 495]})
         download_csv(L("Download production template", "تنزيل قالب الإنتاج"), template, "Production_Template.csv", f"template_{key}")
-        if st.button(L("Load demonstration production", "تحميل بيانات إنتاج توضيحية"), key=f"demo_{key}", width="stretch"):
-            st.session_state.production_df = demo_production()
-            st.session_state.production_name = "Sirte_Demo_Production.csv"
         st.caption(L("CSV, XLSX, XLS · data remains in your Streamlit session", "CSV وXLSX وXLS · تبقى البيانات في جلسة Streamlit"))
 
 
@@ -342,9 +319,6 @@ def log_upload(key: str) -> None:
     with right:
         template = pd.DataFrame({"DEPTH": [3000, 3000.5], "GR": [45.2, 46.1], "RT": [10.5, 11.2], "RHOB": [2.25, 2.26], "NPHI": [.15, .14], "DT": [72, 71.5]})
         download_csv(L("Download log template", "تنزيل قالب المجس"), template, "WellLog_Template.csv", f"template_{key}")
-        if st.button(L("Load demonstration well log", "تحميل مجس بئري توضيحي"), key=f"demo_{key}", width="stretch"):
-            st.session_state.log_df = demo_log()
-            st.session_state.log_name = "Sirte_Demo_WellLog.las"
         st.caption(L("Standard curves are mapped automatically", "يتم ربط المنحنيات القياسية تلقائيًا"))
 
 
@@ -400,27 +374,37 @@ def calculate_surveillance_metrics(df: pd.DataFrame, hrs_col: str, oil_col: str,
 
 
 def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
-    fig = make_subplots(rows=2, cols=2, subplot_titles=(L("Normalized oil rate", "معدل الزيت بعد التوحيد اليومي"), L("Water cut & water–oil ratio", "القطع المائي ونسبة الماء إلى الزيت"), L("Gas–oil ratio", "نسبة الغاز إلى الزيت"), L("Cumulative oil, Np", "الإنتاج التراكمي للزيت Np")), vertical_spacing=.16, horizontal_spacing=.11, specs=[[{"secondary_y": False}, {"secondary_y": True}], [{"secondary_y": False}, {"secondary_y": False}]])
+    fig = make_subplots(
+        rows=2, cols=2, 
+        subplot_titles=(
+            L("Normalized oil rate", "معدل الزيت بعد التوحيد اليومي"), 
+            L("Water cut (%)", "القطع المائي (%)"), 
+            L("Gas–oil ratio", "نسبة الغاز إلى الزيت"), 
+            L("Cumulative oil, Np", "الإنتاج التراكمي للزيت Np")
+        ), 
+        vertical_spacing=.16, horizontal_spacing=.11
+    )
+    
+    # 1. Oil Rate
     fig.add_trace(go.Scatter(x=p.index, y=p["q_o"], mode="markers", name=L("Daily oil", "الزيت اليومي"), marker=dict(color="#8494aa", size=4, opacity=.45)), row=1, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["q_o"], mode="lines", name=L("Oil 30-day median", "وسيط الزيت 30 يومًا"), line=dict(color=COLORS["green"], width=2.5)), row=1, col=1)
     fig.update_yaxes(type="log", title_text="STB/D", row=1, col=1)
 
-    # WC and WOR both have explicit traces, explicit percent units and valid positive WOR filtering.
-    fig.add_trace(go.Scatter(x=p.index, y=p["WC"] * 100, mode="markers", name=L("Daily WC (%)", "القطع المائي اليومي (%)"), marker=dict(color="#8494aa", size=4, opacity=.42)), row=1, col=2, secondary_y=False)
-    fig.add_trace(go.Scatter(x=sm.index, y=sm["WC"] * 100, mode="lines", name=L("WC 30-day median (%)", "وسيط القطع المائي 30 يومًا (%)"), line=dict(color=COLORS["blue"], width=2.6)), row=1, col=2, secondary_y=False)
-    positive_wor = p["WOR"] > 0
-    fig.add_trace(go.Scatter(x=p.index[positive_wor], y=p.loc[positive_wor, "WOR"], mode="markers", name=L("Daily WOR", "نسبة الماء إلى الزيت اليومية"), marker=dict(color=COLORS["rose"], size=3, opacity=.25)), row=1, col=2, secondary_y=True)
-    positive_trend = sm["WOR"] > 0
-    fig.add_trace(go.Scatter(x=sm.index[positive_trend], y=sm.loc[positive_trend, "WOR"], mode="lines", name=L("WOR 30-day median", "وسيط نسبة الماء إلى الزيت 30 يومًا"), line=dict(color=COLORS["rose"], width=2, dash="dash")), row=1, col=2, secondary_y=True)
-    fig.update_yaxes(title_text=L("Water cut (%)", "القطع المائي (%)"), range=[0, 105], row=1, col=2, secondary_y=False)
-    fig.update_yaxes(type="log", title_text="WOR (bbl/STB)", row=1, col=2, secondary_y=True)
+    # 2. Water Cut (Cleaned up, no WOR overlap)
+    fig.add_trace(go.Scatter(x=p.index, y=p["WC"] * 100, mode="markers", name=L("Daily WC (%)", "القطع المائي اليومي (%)"), marker=dict(color="#8494aa", size=4, opacity=.42)), row=1, col=2)
+    fig.add_trace(go.Scatter(x=sm.index, y=sm["WC"] * 100, mode="lines", name=L("WC 30-day median (%)", "وسيط القطع المائي 30 يومًا (%)"), line=dict(color=COLORS["blue"], width=2.6)), row=1, col=2)
+    fig.update_yaxes(title_text=L("Water cut (%)", "القطع المائي (%)"), range=[0, 105], row=1, col=2)
 
+    # 3. GOR
     fig.add_trace(go.Scatter(x=p.index, y=p["GOR"], mode="markers", name="GOR", marker=dict(color="#8494aa", size=4, opacity=.45)), row=2, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["GOR"], mode="lines", name=L("GOR 30-day median", "وسيط GOR لـ30 يومًا"), line=dict(color=COLORS["amber"], width=2.5)), row=2, col=1)
     outliers = p[p["out_GOR"]]
     fig.add_trace(go.Scatter(x=outliers.index, y=outliers["GOR"], mode="markers", name=L("GOR outliers", "قيم GOR الشاذة"), marker=dict(color=COLORS["rose"], symbol="x", size=6)), row=2, col=1)
+    
+    # 4. Cumulative Oil Np
     fig.add_trace(go.Scatter(x=p.index, y=p["Np"], mode="lines", name="Np", line=dict(color=COLORS["blue"], width=2.2), fill="tozeroy"), row=2, col=2)
-    fig.update_layout(height=730, hovermode="x unified", showlegend=True)
+    
+    fig.update_layout(height=700, hovermode="x unified", showlegend=True)
     return fig
 
 
