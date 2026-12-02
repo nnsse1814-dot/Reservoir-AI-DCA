@@ -5,3 +5,4 @@ scipy
 plotly
 openpyxl
 Pillow
+petrolib
