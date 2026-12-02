@@ -7,8 +7,6 @@ from plotly.subplots import make_subplots
 from PIL import Image
 import io
 import base64
-import tempfile
-import os
 
 # محاولة استيراد مكتبات البتروفيزياء
 try:
@@ -53,7 +51,7 @@ def metric_card(title, value, unit="", border_color="#007acc"):
         <h3 style="font-size: 26px; margin: 5px 0 0 0; font-weight: 800;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.8;">{unit}</span></h3>
     </div>
     """
-    
+
 def top_metric_pvt(title, value, unit=""):
     return f"""
     <div style="text-align: left; padding: 10px 0;">
@@ -61,6 +59,20 @@ def top_metric_pvt(title, value, unit=""):
         <h3 style="font-size: 28px; margin: 5px 0 0 0; font-weight: 800; color: #d29922;">{value} <span style="font-size: 14px; font-weight: 600; opacity: 0.7; color: #c9d1d9;">{unit}</span></h3>
     </div>
     """
+
+def format_plot_pvt(fig, title, y_title):
+    fig.update_layout(
+        title=title, xaxis_title="Pressure, psi", yaxis_title=y_title,
+        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', 
+        margin=dict(l=40, r=20, t=40, b=30), height=300,
+        xaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)'), 
+        yaxis=dict(gridcolor='rgba(128,128,128,0.2)', showline=True, linewidth=1, linecolor='rgba(128,128,128,0.5)')
+    )
+    return fig
+
+def arps_equation(t, qi, b, di):
+    b = max(b, 0.001)
+    return qi / ((1 + b * di * t)**(1/b))
 
 # ================= 2. SMART DATA READERS =================
 def smart_read_ofm(uploaded_file):
@@ -96,11 +108,9 @@ def read_log_data(uploaded_file):
     try:
         file_name = uploaded_file.name.lower()
         if file_name.endswith('.las'):
-            # استخدام مكتبة lasio لقراءة ملفات LAS
-            bytes_data = uploaded_file.read().decode('utf-8')
+            bytes_data = uploaded_file.read().decode('utf-8', errors='replace')
             las = lasio.read(bytes_data)
             df = las.df()
-            # إعادة ضبط الـ Index ليصبح عمود العمق عموداً عادياً 
             df.reset_index(inplace=True)
             return df
         elif file_name.endswith('.csv'):
@@ -113,7 +123,7 @@ def read_log_data(uploaded_file):
         st.error(f"Error reading file: {e}")
         return None
 
-# ================= 3. NEW DATA QC & SURVEILLANCE FUNCTIONS =================
+# ================= 3. DATA QC & SURVEILLANCE FUNCTIONS =================
 def hampel_filter(series, window=15, k=4.0):
     med = series.rolling(window, center=True, min_periods=5).median()
     mad = (series - med).abs().rolling(window, center=True, min_periods=5).median()
@@ -247,7 +257,6 @@ with st.sidebar.expander("📂 2. Data Upload", expanded=True):
     st.markdown("<hr style='margin: 10px 0;'>", unsafe_allow_html=True)
     st.markdown("<p style='font-size:13px; font-weight:600;'>B. Well Log Data (LAS/CSV)</p>", unsafe_allow_html=True)
     st.download_button(label="📥 Log CSV Template", data=get_log_template_csv(), file_name="WellLog_Template.csv", mime="text/csv")
-    # دعم رفع ملفات LAS بالإضافة إلى CSV و Excel
     log_file = st.file_uploader("Upload Well Log File (.las, .csv, .xlsx)", type=['las', 'csv', 'xlsx'], key="log_upload")
 
 with st.sidebar.expander("📂 3. Economics", expanded=True):
@@ -256,8 +265,8 @@ with st.sidebar.expander("📂 3. Economics", expanded=True):
     economic_limit = (opex_monthly / oil_price) / 30.4 if oil_price > 0 else 0
     st.markdown(f"<p style='color: #ff9800; font-weight: bold; text-align: center; background: rgba(255, 152, 0, 0.1); padding: 5px; border-radius: 5px;'>Cut-off: {economic_limit:.1f} STB/D</p>", unsafe_allow_html=True)
 
-# TABS CONFIGURATION (NOW 7 TABS)
-tab_qc, tab_petro, tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔎 Data QC", "📑 Petrophysics", "📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT", "〰️ RelPerm", "🧮 Toolkit"])
+# TABS CONFIGURATION (7 TABS)
+tab_qc, tab_petro, tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔎 Data QC", "📑 Petrophysics", "📉 AI-DCA", "📊 Monte Carlo", "🧪 PVT Calculator", "〰️ RelPerm", "🧮 RE Toolkit"])
 
 # ================= TAB QC =================
 with tab_qc:
@@ -348,11 +357,11 @@ with tab_petro:
                     elif nphi_idx == 0 and any(x in c for x in ['nphi', 'neu', 'cnc']): nphi_idx = i
 
                 c1, c2, c3, c4, c5 = st.columns(5)
-                depth_col = c1.selectbox("Depth", cols_log, index=d_idx)
-                gr_col = c2.selectbox("Gamma Ray (GR)", cols_log, index=gr_idx)
-                rt_col = c3.selectbox("Resistivity (RT)", cols_log, index=rt_idx)
-                rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx)
-                nphi_col = c5.selectbox("Neutron (NPHI)", cols_log, index=nphi_idx)
+                depth_col = c1.selectbox("Depth", cols_log, index=d_idx, key="petro_depth")
+                gr_col = c2.selectbox("Gamma Ray (GR)", cols_log, index=gr_idx, key="petro_gr")
+                rt_col = c3.selectbox("Resistivity (RT)", cols_log, index=rt_idx, key="petro_rt")
+                rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx, key="petro_rhob")
+                nphi_col = c5.selectbox("Neutron (NPHI)", cols_log, index=nphi_idx, key="petro_nphi")
                 
                 if st.button("⚙️ Run Formation Evaluation"):
                     if "None" in [depth_col, gr_col, rt_col, rhob_col, nphi_col]:
@@ -406,10 +415,6 @@ with tab_petro:
             st.info("👈 Please upload a Well Log file (.las/.csv/.xlsx) from the sidebar to start petrophysical analysis.")
 
 # ================= TAB 1: AI-DCA =================
-def arps_equation(t, qi, b, di):
-    b = max(b, 0.001)
-    return qi / ((1 + b * di * t)**(1/b))
-
 with tab1:
     if prod_file:
         df = smart_read_ofm(prod_file)
@@ -421,10 +426,11 @@ with tab1:
                 if any(x in c_str for x in ['oil', 'rate', 'qo', 'stb', 'prod']): rate_idx = i
 
             c1, c2, c3 = st.columns(3)
-            time_col = c1.selectbox("Time/Date Column", df.columns, index=time_idx)
-            rate_col = c2.selectbox("Oil Rate Column (STB/D)", df.columns, index=rate_idx)
-            plot_type = c3.selectbox("Y-Axis Scale", ["Logarithmic", "Linear"])
+            time_col = c1.selectbox("Time/Date Column", df.columns, index=time_idx, key="dca_time")
+            rate_col = c2.selectbox("Oil Rate Column (STB/D)", df.columns, index=rate_idx, key="dca_rate")
+            plot_type = c3.selectbox("Y-Axis Scale", ["Logarithmic", "Linear"], key="dca_scale")
             
+            st.markdown("<br>", unsafe_allow_html=True)
             if st.button("🚀 Run AI History Matching & Forecast"):
                 q_data_raw = pd.to_numeric(df[rate_col], errors='coerce').fillna(0).values
                 t_data_raw = np.arange(1, len(q_data_raw) + 1)
@@ -446,6 +452,7 @@ with tab1:
                         q_eco = q_forecast[eco_mask]
                         eur_eco = np.trapezoid(q_eco, t_eco) * 30.4 if len(t_eco) > 0 else 0
                         
+                        st.markdown("<br>", unsafe_allow_html=True)
                         m1, m2, m3, m4 = st.columns(4)
                         m1.markdown(metric_card("Initial Rate (qi)", f"{qi_opt:.0f}", "STB/D", "#58a6ff"), unsafe_allow_html=True)
                         m2.markdown(metric_card("Decline (b-factor)", f"{b_opt:.2f}", "", "#3fb950"), unsafe_allow_html=True)
@@ -458,12 +465,14 @@ with tab1:
                         fig.add_hline(y=economic_limit, line_dash="dot", line_color="#f85149", annotation_text="Economic Limit")
                         
                         yaxis_type = "log" if plot_type == "Logarithmic" else "linear"
-                        fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'))
+                        fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                         st.plotly_chart(fig, use_container_width=True, theme="streamlit")
                     except RuntimeError:
                         st.error("⚠️ AI Failed to converge.")
                 else:
                     st.warning("⚠️ Insufficient valid production data.")
+        else:
+            st.error("⚠️ Could not read data.")
     else:
         st.info("👈 Upload production data from the Project Explorer to run the AI-DCA.")
 
@@ -487,6 +496,7 @@ with tab2:
         poro_ml = st.number_input("Most Likely", value=15.0, key="p_ml")
         poro_max = st.number_input("Max", value=20.0, key="p_max")
         
+    st.markdown("<br>", unsafe_allow_html=True)
     c4, c5, c6 = st.columns(3)
     with c4:
         st.markdown("<p style='font-size: 14px; font-weight: 600; margin-bottom: 0px;'>Water Saturation, Sw (%)</p>", unsafe_allow_html=True)
@@ -498,7 +508,10 @@ with tab2:
         boi_min = st.number_input("Min", value=1.15, key="b_min")
         boi_ml = st.number_input("Most Likely", value=1.20, key="b_ml")
         boi_max = st.number_input("Max", value=1.25, key="b_max")
+    with c6:
+        st.empty()
     
+    st.markdown("<br>", unsafe_allow_html=True)
     if st.button("📊 Run Monte Carlo Simulation"):
         if (area_min <= area_ml <= area_max) and (thick_min <= thick_ml <= thick_max) and (poro_min <= poro_ml <= poro_max) and (sw_min <= sw_ml <= sw_max) and (boi_min <= boi_ml <= boi_max):
             N = 10000
@@ -511,13 +524,14 @@ with tab2:
             ooip_dist = 7758 * area_dist * thick_dist * poro_dist * (1 - sw_dist) / boi_dist
             p90, p50, p10 = np.percentile(ooip_dist, [10, 50, 90])
             
+            st.markdown("<br>", unsafe_allow_html=True)
             m1, m2, m3 = st.columns(3)
             m1.markdown(metric_card("P90 (Proven)", f"{p90/1e6:.2f}", "MMSTB", "#d29922"), unsafe_allow_html=True)
             m2.markdown(metric_card("P50 (Probable)", f"{p50/1e6:.2f}", "MMSTB", "#3fb950"), unsafe_allow_html=True)
             m3.markdown(metric_card("P10 (Possible)", f"{p10/1e6:.2f}", "MMSTB", "#58a6ff"), unsafe_allow_html=True)
             
             fig2 = go.Figure(data=[go.Histogram(x=ooip_dist/1e6, nbinsx=50, marker_color='#3fb950', opacity=0.8)])
-            fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'))
+            fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             st.plotly_chart(fig2, use_container_width=True, theme="streamlit")
         else:
             st.error("⚠️ Ensure Min <= Most Likely <= Max for all input variables.")
@@ -525,23 +539,33 @@ with tab2:
 # ================= TAB 3: PVT CALCULATOR =================
 with tab3:
     st.markdown(f"#### 🧪 PVT Calculator [{report_tag}]")
+    st.markdown("<p style='font-size: 14px; opacity: 0.8;'>Oil and gas properties against pressure, using Standing correlations. Change an input and every chart and table updates.</p>", unsafe_allow_html=True)
+    
     col_input, col_output = st.columns([1, 3])
     
     with col_input:
-        st.markdown("<h5 style='color: #007acc; font-weight: 700;'>Reservoir</h5>", unsafe_allow_html=True)
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-bottom: 5px;'>Reservoir</h5>", unsafe_allow_html=True)
         p_res = st.number_input("Reservoir pressure (psi)", value=4200.0, step=100.0)
         t_res = st.number_input("Reservoir temperature (°F)", value=250.0, step=10.0)
-        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px;'>Oil</h5>", unsafe_allow_html=True)
+        
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px; margin-bottom: 5px;'>Oil</h5>", unsafe_allow_html=True)
         api = st.number_input("Oil gravity (°API)", value=32.0, step=1.0)
         rsi = st.number_input("Initial GOR, Rsi (scf/STB)", value=412.0, step=10.0)
-        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px;'>Gas & Water</h5>", unsafe_allow_html=True)
+        
+        st.markdown("<h5 style='color: #007acc; font-weight: 700; margin-top: 15px; margin-bottom: 5px;'>Gas & Water</h5>", unsafe_allow_html=True)
         yg = st.number_input("Gas gravity (air = 1)", value=0.85, step=0.01)
+        co2 = st.number_input("CO₂ (%)", value=2.0, step=0.1)
+        n2 = st.number_input("N₂ (%)", value=1.0, step=0.1)
+        h2s = st.number_input("H₂S (ppm)", value=8.0, step=1.0)
+        water_cut = st.number_input("Water cut (%)", value=0.0, step=1.0)
     
     with col_output:
         a = 0.00091 * t_res - 0.0125 * api
         pb = 18.2 * (((rsi / yg)**0.83) * (10**a) - 1.4)
+        
         sg_o = 141.5 / (131.5 + api)
         bo_pb = 0.9759 + 0.00012 * (rsi * ((yg / sg_o)**0.5) + 1.25 * t_res)**1.2
+        
         x_vis = (t_res ** -1.163) * np.exp(6.9824 - 0.04658 * api)
         mu_od = (10 ** x_vis) - 1
         A_vis = 10.715 * (rsi + 100) ** -0.515
@@ -552,11 +576,13 @@ with tab3:
         t_pr = (t_res + 460) / (170.5 + 307.3*yg)
         z_res = 1 - (3.53*p_pr)/(10**(0.9813*t_pr)) + (0.274*p_pr**2)/(10**(0.8157*t_pr))
         
+        st.markdown("<div style='display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 20px;'>", unsafe_allow_html=True)
         t1, t2, t3, t4 = st.columns(4)
         t1.markdown(top_metric_pvt("Bubble point, Pb (psi)", f"{pb:,.0f}"), unsafe_allow_html=True)
         t2.markdown(top_metric_pvt("Bo at Pb (bbl/STB)", f"{bo_pb:.3f}"), unsafe_allow_html=True)
         t3.markdown(top_metric_pvt("Oil viscosity at Pb (cP)", f"{mu_ob:.4f}"), unsafe_allow_html=True)
         t4.markdown(top_metric_pvt("z at reservoir pressure", f"{abs(z_res):.4f}"), unsafe_allow_html=True)
+        st.markdown("</div>", unsafe_allow_html=True)
         
         p_arr = np.linspace(15, max(p_res, pb + 500), 25)
         rs_arr, bo_arr, mu_arr, z_arr, bg_arr = [], [], [], [], []
@@ -582,6 +608,7 @@ with tab3:
             z_arr.append(z_calc)
             bg_arr.append(bg_calc)
             
+        st.markdown("<h4 style='color: #c9d1d9;'>Oil properties</h4>", unsafe_allow_html=True)
         c_oil1, c_oil2 = st.columns(2)
         with c_oil1:
             fig_rs = go.Figure()
@@ -593,6 +620,40 @@ with tab3:
             fig_bo.add_trace(go.Scatter(x=p_arr, y=bo_arr, mode='lines+markers', line=dict(color='#b87333', width=3), name='Bo'))
             fig_bo.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
             st.plotly_chart(format_plot_pvt(fig_bo, "Oil formation volume factor, Bo (bbl/STB)", ""), use_container_width=True, theme="streamlit")
+            
+        st.markdown("<h4 style='color: #c9d1d9; margin-top: 10px;'>Gas properties</h4>", unsafe_allow_html=True)
+        c_gas1, c_gas2 = st.columns(2)
+        with c_gas1:
+            fig_z = go.Figure()
+            fig_z.add_trace(go.Scatter(x=p_arr, y=z_arr, mode='lines+markers', line=dict(color='#007acc', width=3), name='z'))
+            fig_z.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_z, "Gas z-factor", ""), use_container_width=True, theme="streamlit")
+        with c_gas2:
+            fig_bg = go.Figure()
+            fig_bg.add_trace(go.Scatter(x=p_arr, y=bg_arr, mode='lines+markers', line=dict(color='#005f9e', width=3), name='Bg'))
+            fig_bg.add_vline(x=pb, line_dash="dash", line_color="gray", annotation_text="Pb")
+            st.plotly_chart(format_plot_pvt(fig_bg, "Gas formation volume factor, Bg (rcf/scf)", ""), use_container_width=True, theme="streamlit")
+
+        st.markdown("<h4 style='color: #c9d1d9; margin-top: 15px;'>Results table</h4>", unsafe_allow_html=True)
+        df_results = pd.DataFrame({
+            "Pressure (psi)": np.round(p_arr, 1),
+            "z-factor": np.round(z_arr, 4),
+            "Bg (rcf/scf)": np.round(bg_arr, 5),
+            "Rs (scf/STB)": np.round(rs_arr, 0),
+            "Bo (bbl/STB)": np.round(bo_arr, 3),
+            "Oil visc. (cP)": np.round(mu_arr, 4)
+        })
+        df_results = df_results.sort_values(by="Pressure (psi)", ascending=False).reset_index(drop=True)
+        
+        csv_data = df_results.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="Download PVT CSV",
+            data=csv_data,
+            file_name=f"PVT_Export_{field_name}_{well_name}.csv" if field_name else "PVT_Export.csv",
+            mime="text/csv",
+            help="Download the PVT table for reservoir simulation"
+        )
+        st.dataframe(df_results, use_container_width=True, height=250)
 
 # ================= TAB 4: RelPerm (ECLIPSE SWOF) =================
 with tab4:
@@ -614,17 +675,72 @@ with tab4:
             fig3 = go.Figure()
             fig3.add_trace(go.Scatter(x=sw_array, y=krw_array, mode='lines', name='Krw (Water)', line=dict(color='#58a6ff', width=4)))
             fig3.add_trace(go.Scatter(x=sw_array, y=kro_array, mode='lines', name='Krow (Oil)', line=dict(color='#3fb950', width=4)))
-            fig3.update_layout(title=f"Relative Permeability Curves - {report_tag}", xaxis_title="Sw", yaxis_title="Kr", xaxis=dict(range=[0, 1]), yaxis=dict(range=[0, 1]), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'))
+            fig3.update_layout(title=f"Relative Permeability Curves - {report_tag}", xaxis_title="Sw", yaxis_title="Kr", xaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(range=[0, 1], gridcolor='rgba(128,128,128,0.2)'), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), height=450)
             st.plotly_chart(fig3, use_container_width=True, theme="streamlit")
+            
         with col_data:
             swof_df = pd.DataFrame({"Sw": sw_array, "Krw": krw_array, "Krow": kro_array, "Pcow": pc_array})
+            st.markdown("<p style='font-weight:bold; opacity: 0.8;'>ECLIPSE SWOF FORMAT</p>", unsafe_allow_html=True)
+            
+            swof_csv_data = swof_df.to_csv(index=False).encode('utf-8')
+            st.download_button(
+                label="Download SWOF CSV",
+                data=swof_csv_data,
+                file_name=f"SWOF_RelPerm_{field_name}_{well_name}.csv" if field_name else "SWOF_RelPerm.csv",
+                mime="text/csv",
+                help="Download the SWOF table for reservoir simulation"
+            )
             st.dataframe(swof_df.style.format("{:.4f}"), height=350, use_container_width=True)
+    else:
+        st.error("⚠️ Invalid saturations! (Swc + Sorw) must be less than 1.0.")
 
 # ================= TAB 5: 11-TOOLKIT =================
 with tab5:
     st.markdown(f"#### 🧮 Comprehensive Reservoir Engineering Toolkit [{report_tag}]")
     
-    with st.expander("1️⃣ Nodal Analysis (IPR vs VLP Intersection)"):
+    with st.expander("1️⃣ Two-Phase IPR (Vogel's Equation)"):
+        v1, v2, v3, v4 = st.columns(4)
+        pr_v = v1.number_input("Reservoir Pres (Pr)", value=3000.0, key='v_pr')
+        pb_v = v2.number_input("Bubble Point (Pb)", value=3000.0, key='v_pb')
+        q_test = v3.number_input("Test Rate (STB/D)", value=1000.0, key='v_q')
+        pwf_test = v4.number_input("Test Pwf (psi)", value=2000.0, key='v_pwf')
+        if st.button("Generate IPR Curve", key='btn_vogel'):
+            if pwf_test < pr_v:
+                qmax = q_test / (1 - 0.2*(pwf_test/pr_v) - 0.8*(pwf_test/pr_v)**2)
+                pwf_arr = np.linspace(0, pr_v, 20)
+                q_arr = qmax * (1 - 0.2*(pwf_arr/pr_v) - 0.8*(pwf_arr/pr_v)**2)
+                fig_ipr = go.Figure()
+                fig_ipr.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode='lines', name='Vogel IPR', line=dict(color='#3fb950', width=4)))
+                fig_ipr.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode='markers', name='Test Point', marker=dict(color='#f85149', size=12)))
+                fig_ipr.update_layout(title=f"AOF (Qmax): {qmax:.0f} STB/D | {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pwf (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                st.plotly_chart(fig_ipr, use_container_width=True, theme="streamlit")
+
+    with st.expander("2️⃣ Horizontal Well Productivity (Joshi's Equation)"):
+        j1, j2, j3, j4 = st.columns(4)
+        kh_j = j1.number_input("Horizontal Perm (md)", value=50.0, key='j_kh')
+        kv_j = j2.number_input("Vertical Perm (md)", value=5.0, key='j_kv')
+        h_j = j3.number_input("Reservoir Height (ft)", value=40.0, key='j_h')
+        L_j = j4.number_input("Horizontal Length (ft)", value=2000.0, key='j_l')
+        j5, j6, j7, j8 = st.columns(4)
+        re_j = j5.number_input("Drainage Radius (ft)", value=1500.0, key='j_re')
+        rw_j = j6.number_input("Wellbore Radius (ft)", value=0.328, key='j_rw')
+        mu_j = j7.number_input("Viscosity (cp)", value=1.2, key='j_mu')
+        dP_j = j8.number_input("Drawdown dP (psi)", value=500.0, key='j_dp')
+        
+        if st.button("Calculate Flow Rates", key='btn_joshi'):
+            beta = np.sqrt(kh_j / kv_j)
+            a_j = (L_j / 2) * (0.5 + np.sqrt(0.25 + (2 * re_j / L_j)**2))
+            denom_h = np.log((a_j + np.sqrt(a_j**2 - (L_j/2)**2)) / (L_j/2)) + (beta * h_j / L_j) * np.log(beta * h_j / (2 * rw_j))
+            Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * denom_h)
+            Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * 1.15 * np.log(re_j / rw_j))
+            
+            st.markdown("<br>", unsafe_allow_html=True)
+            r1, r2, r3 = st.columns(3)
+            r1.markdown(metric_card("Horizontal Rate", f"{Qh:.0f}", "STB/D", "#58a6ff"), unsafe_allow_html=True)
+            r2.markdown(metric_card("Vertical Rate", f"{Qv:.0f}", "STB/D", "#8b949e"), unsafe_allow_html=True)
+            r3.markdown(metric_card("Productivity Multiplier", f"{Qh/Qv:.1f}x", "", "#3fb950"), unsafe_allow_html=True)
+
+    with st.expander("3️⃣ Nodal Analysis (IPR vs VLP Intersection)"):
         n1, n2, n3, n4 = st.columns(4)
         pr_n = n1.number_input("Reservoir Pres (Pr)", value=2500.0, key='n_pr')
         pi_n = n2.number_input("PI (J)", value=2.5, key='n_pi')
@@ -635,10 +751,108 @@ with tab5:
             q_arr_n = np.linspace(0, pr_n * pi_n * 1.2, 50)
             ipr_p = np.where(pr_n - (q_arr_n / pi_n) < 0, 0, pr_n - (q_arr_n / pi_n))
             vlp_p = pwh_n + (0.433 * 0.85 * tvd_n) + 0.0001 * (q_arr_n ** 1.8)
+            
             fig_nodal = go.Figure()
             fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=ipr_p, mode='lines', name='IPR', line=dict(color='#3fb950', width=4)))
             fig_nodal.add_trace(go.Scatter(x=q_arr_n, y=vlp_p, mode='lines', name='VLP', line=dict(color='#d29922', width=4)))
+            fig_nodal.update_layout(title=f"Nodal Analysis - {report_tag}", xaxis_title="Rate (STB/D)", yaxis_title="Pressure (psi)", yaxis_range=[0, pr_n+500], paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             st.plotly_chart(fig_nodal, use_container_width=True, theme="streamlit")
+
+    with st.expander("4️⃣ Water Coning Critical Rate (Schols)"):
+        w1, w2, w3, w4 = st.columns(4)
+        kh_w = w1.number_input("Permeability (md)", value=50.0, key='c_kh')
+        h_w = w2.number_input("Oil Thickness (ft)", value=50.0, key='c_h')
+        hp_w = w3.number_input("Perf Interval (ft)", value=20.0, key='c_hp')
+        sg_w = w4.number_input("Density Diff g/cc", value=0.25, key='c_sg')
+        if st.button("Calculate Critical Rate", key='btn_cone'):
+            Qc = (0.00708 * kh_w * (sg_w * 0.433) * (h_w**2 - hp_w**2)) / (1.2 * 1.15 * np.log(1000.0 / 0.328))
+            st.error(f"🚨 **Critical Oil Rate (Qc) for {report_tag}:** {Qc:.0f} STB/D")
+
+    with st.expander("5️⃣ Gas Material Balance (P/Z Plot)"):
+        pz_df = pd.DataFrame({"Pressure (psi)": [4000, 3500, 3000], "Z-factor": [0.85, 0.82, 0.80], "Gp (BSCF)": [0, 15, 32]})
+        edited_pz = st.data_editor(pz_df, num_rows="dynamic", key='pz_data')
+        if st.button("Calculate OGIP", key='btn_pz'):
+            try:
+                p_arr, z_arr, gp_arr = edited_pz["Pressure (psi)"].values, edited_pz["Z-factor"].values, edited_pz["Gp (BSCF)"].values
+                slope, intercept = np.polyfit(gp_arr, p_arr / z_arr, 1)
+                ogip = -intercept / slope
+                
+                fig_pz = go.Figure()
+                fig_pz.add_trace(go.Scatter(x=gp_arr, y=p_arr/z_arr, mode='markers', name='Data', marker=dict(size=12, color='#f85149')))
+                fig_pz.add_trace(go.Scatter(x=np.linspace(0, ogip, 20), y=slope * np.linspace(0, ogip, 20) + intercept, mode='lines', name='Trend', line=dict(dash='dash', color='#58a6ff')))
+                fig_pz.update_layout(title=f"Estimated OGIP: {ogip:.1f} BSCF | {report_tag}", xaxis_title="Gp (BSCF)", yaxis_title="P/Z (psi)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+                st.plotly_chart(fig_pz, use_container_width=True, theme="streamlit")
+            except:
+                st.error("Invalid data.")
+
+    with st.expander("6️⃣ Horner Well Test Analysis (Build-up)"):
+        h1, h2, h3, h4 = st.columns(4)
+        q_h = h1.number_input("Rate (STB/D)", value=500.0, key='h_q')
+        bo_h = h2.number_input("Bo", value=1.2, key='h_bo')
+        mu_h = h3.number_input("Viscosity (cp)", value=1.5, key='h_mu')
+        h_h = h4.number_input("Net Pay (ft)", value=40.0, key='h_h')
+        s1, s2 = st.columns(2)
+        slope = s1.number_input("Horner Slope m (psi/cycle)", value=50.0, key='h_m')
+        p1hr = s2.number_input("P at 1 hr (psi)", value=2500.0, key='h_p1')
+        if st.button("Calculate Permeability", key='btn_horner'):
+            k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope) * h_h)
+            st.success(f"**Calculated Permeability (k) for {report_tag}:** {k_val:.1f} md")
+
+    with st.expander("7️⃣ Fractional Flow Curve (Waterflood)"):
+        f1, f2 = st.columns(2)
+        mu_oil = f1.number_input("Oil Viscosity (cp)", value=2.5, key='f_muo')
+        mu_wat = f2.number_input("Water Viscosity (cp)", value=0.8, key='f_muw')
+        if st.button("Plot Fractional Flow", key='btn_fw'):
+            sw_f = np.linspace(0.2, 0.8, 50)
+            krw_f = 0.3 * ((sw_f - 0.2) / 0.6)**2
+            kro_f = 0.8 * ((0.8 - sw_f) / 0.6)**2
+            fw = 1 / (1 + (kro_f * mu_wat) / (krw_f * mu_oil + 1e-9))
+            fig_fw = go.Figure()
+            fig_fw.add_trace(go.Scatter(x=sw_f, y=fw, mode='lines', name='Fractional Flow', line=dict(color='#58a6ff', width=4)))
+            fig_fw.update_layout(title=f"Water Fractional Flow - {report_tag}", xaxis_title="Sw", yaxis_title="Water Cut (fw)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#c9d1d9'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
+            st.plotly_chart(fig_fw, use_container_width=True, theme="streamlit")
+
+    with st.expander("8️⃣ Darcy's Radial Flow (Inflow Performance)"):
+        d1, d2, d3, d4 = st.columns(4)
+        k_d = d1.number_input("Permeability (md)", value=50.0, key='d_k')
+        h_d = d2.number_input("Net Pay (ft)", value=30.0, key='d_h')
+        pr_d = d3.number_input("Reservoir Pres (psi)", value=2500.0, key='d_pr')
+        pwf_d = d4.number_input("Bottomhole Pres (psi)", value=1500.0, key='d_pwf')
+        d5, d6, d7, d8 = st.columns(4)
+        mu_d = d5.number_input("Viscosity (cp)", value=1.2, key='d_mu')
+        bo_d = d6.number_input("Bo (rb/stb)", value=1.15, key='d_bo')
+        re_d = d7.number_input("Drainage Radius (ft)", value=1490.0, key='d_re')
+        skin_d = d8.number_input("Skin Factor", value=2.0, key='d_skin')
+        if st.button("Calculate Flow Rate", key='btn_darcy'):
+            q_darcy = (7.08e-3 * k_d * h_d * (pr_d - pwf_d)) / (mu_d * bo_d * (np.log(re_d/0.328) - 0.75 + skin_d))
+            st.success(f"**Theoretical Rate (Q) for {report_tag}:** {q_darcy:.1f} STB/D")
+
+    with st.expander("9️⃣ Productivity Index (PI) & AOF"):
+        pi1, pi2, pi3 = st.columns(3)
+        q_pi = pi1.number_input("Test Rate (STB/D)", value=1200.0, key='pi_q')
+        pr_pi = pi2.number_input("Res. Pressure (psi)", value=2800.0, key='pi_pr')
+        pwf_pi = pi3.number_input("FBHP (psi)", value=1800.0, key='pi_pwf')
+        if st.button("Calculate PI", key='btn_pi'):
+            if pr_pi > pwf_pi:
+                j_pi = q_pi / (pr_pi - pwf_pi)
+                st.info(f"**PI:** {j_pi:.2f} STB/D/psi &nbsp;&nbsp;|&nbsp;&nbsp; **AOF:** {j_pi * pr_pi:.0f} STB/D")
+
+    with st.expander("🔟 Gas Initially In Place (GIIP) - Volumetric"):
+        g1, g2, g3, g4, g5 = st.columns(5)
+        a_g = g1.number_input("Area (Acres)", value=640.0, key='g_a')
+        h_g = g2.number_input("Thickness (ft)", value=50.0, key='g_h')
+        p_g = g3.number_input("Porosity (%)", value=15.0, key='g_p')
+        sw_g = g4.number_input("Sw (%)", value=20.0, key='g_sw')
+        bgi_g = g5.number_input("Bgi (rcf/scf)", value=0.005, key='g_bgi')
+        if st.button("Calculate GIIP", key='btn_giip'):
+            giip = 43560 * a_g * h_g * (p_g/100) * (1 - sw_g/100) / bgi_g
+            st.success(f"**Calculated GIIP for {report_tag}:** {giip / 1e9:.2f} BSCF")
+
+    with st.expander("1️⃣1️⃣ Oil Gravity Converter (API ↔ Specific Gravity)"):
+        a1, a2 = st.columns(2)
+        api_conv = a1.number_input("Oil API Gravity", value=35.0, key='api_val')
+        sg_conv = 141.5 / (131.5 + api_conv)
+        a2.info(f"**Specific Gravity (SG):** {sg_conv:.3f} &nbsp;&nbsp;|&nbsp;&nbsp; **Density:** {sg_conv * 62.4:.1f} lb/ft³")
 
 # ================= FOOTER =================
 st.markdown("<br><br>", unsafe_allow_html=True)
