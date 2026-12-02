@@ -260,13 +260,13 @@ st.sidebar.markdown(
 render_hero(logo_b64, report_tag)
 
 tab_qc, tab_petro, tab1, tab2, tab3, tab4, tab5 = st.tabs([
-    "Data QC",
-    "Petrophysics",
-    "Decline Curve",
-    "Monte Carlo",
-    "PVT Studio",
-    "RelPerm",
-    "RE Toolkit",
+    "01  Data QC",
+    "02  Petrophysics",
+    "03  Decline Curve",
+    "04  Monte Carlo",
+    "05  PVT Studio",
+    "06  RelPerm",
+    "07  RE Toolkit",
 ])
 
 # ================= TAB QC =================
@@ -293,11 +293,11 @@ with tab_qc:
                 elif w_idx == 0 and any(x in c_str for x in ['water', 'qw', 'wat']): w_idx = i
                 elif g_idx == 0 and any(x in c_str for x in ['gas', 'qg', 'mcf']): g_idx = i
 
-            c1, c2, c3 = st.columns(3)
+            c1, c2, c3 = st.columns(3, gap="medium")
             date_col = c1.selectbox("Date", cols, index=t_idx, key="qc_date")
             hrs_col = c2.selectbox("On-stream hours (optional)", cols, index=h_idx, key="qc_hrs")
             oil_col = c3.selectbox("Oil rate", cols, index=o_idx, key="qc_oil")
-            c4, c5, c6 = st.columns(3)
+            c4, c5, c6 = st.columns(3, gap="medium")
             water_col = c4.selectbox("Water rate (optional)", cols, index=w_idx, key="qc_wat")
             gas_col = c5.selectbox("Gas rate (optional)", cols, index=g_idx, key="qc_gas")
             action_col = c6
@@ -308,11 +308,11 @@ with tab_qc:
             if run_qc:
                 mapped_vars = [col for col in [hrs_col, oil_col, water_col, gas_col] if col != "None"]
                 if date_col == "None" or oil_col == "None":
-                    st.error("⚠️ Mandatory fields missing: Please select a valid Date and Oil Rate column.")
+                    st.error("Mandatory fields missing: Please select a valid Date and Oil Rate column.")
                 elif date_col in mapped_vars:
-                    st.error(f"⚠️ Conflict: Date column ('{date_col}') mapped to multiple variables.")
+                    st.error(f"Conflict: Date column ('{date_col}') mapped to multiple variables.")
                 elif len(mapped_vars) != len(set(mapped_vars)):
-                    st.error("⚠️ Duplicate mappings detected.")
+                    st.error("Duplicate mappings detected.")
                 else:
                     try:
                         df_process = df_qc.copy()
@@ -339,9 +339,9 @@ with tab_qc:
                             fig_dashboard = create_surveillance_dashboard(p_data, sm_data)
                             plotly_chart(fig_dashboard)
                         else:
-                            st.error("⚠️ No valid production data left.")
+                            st.error("No valid production data left.")
                     except Exception as e:
-                        st.error(f"⚠️ Unexpected Error: {str(e)}.")
+                        st.error(f"Unexpected Error: {str(e)}.")
     else:
         empty_state(
             "database", "Production workspace",
@@ -359,7 +359,7 @@ with tab_petro:
         report_tag,
     )
     if not PETROLIB_AVAILABLE:
-        st.error("⚠️ Requirements missing. Please ensure `petrolib`, `lasio`, and `scikit-learn` are installed via requirements.txt.")
+        st.error("Requirements missing. Please ensure `petrolib`, `lasio`, and `scikit-learn` are installed via requirements.txt.")
     else:
         if log_file:
             # قراءة الملف مع الاحتفاظ بمعلومات الـ LAS Header إن وجدت
@@ -401,8 +401,8 @@ with tab_petro:
                     elif nphi_idx == 0 and any(x in c for x in ['nphi', 'tnph', 'neu', 'cnc', 'npor', 'cnl']): nphi_idx = i
                     elif dt_idx == 0 and any(x in c for x in ['dt', 'ac', 'sonic', 'dtc']): dt_idx = i
 
-                c1, c2, c3, c4, c5, c6 = st.columns(6)
-                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="p_dept")
+                c1, c2, c3, c4, c5, c6 = st.columns(6, gap="medium")
+                depth_col = c1.selectbox("Depth *", cols_log, index=d_idx, key="p_dept", label_visibility="visible")
                 gr_col = c2.selectbox("Gamma Ray *", cols_log, index=gr_idx, key="p_gr")
                 rt_col = c3.selectbox("Resistivity *", cols_log, index=rt_idx, key="p_rt")
                 rhob_col = c4.selectbox("Density (RHOB)", cols_log, index=rhob_idx, key="p_rhob")
@@ -453,7 +453,7 @@ with tab_petro:
                     with sub_eval:
                         if st.button("Run comprehensive evaluation", type="primary"):
                             if df_zone.empty:
-                                st.error("⚠️ Selected depth interval has no valid data.")
+                                st.error("Selected depth interval has no valid data.")
                             else:
                                 # 1. حساب Vshale
                                 gr_min, gr_max = df_zone[gr_col].quantile(0.05), df_zone[gr_col].quantile(0.95)
@@ -641,7 +641,7 @@ with tab_petro:
                                         fig_ml.update_layout(title=f"AI Synthetic Log: {target_curve}", height=500, template="sirte", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                         plotly_chart(fig_ml)
                                     else:
-                                        st.warning("⚠️ Not enough overlapping valid rows to train the ML model.")
+                                        st.warning("Not enough overlapping valid rows to train the ML model.")
                             else:
                                 st.info("Upload at least 2 valid curves to use ML Log Prediction.")
 
@@ -667,9 +667,9 @@ with tab_petro:
                                     fig_fac.update_layout(height=500, template="sirte", showlegend=False, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
                                     plotly_chart(fig_fac)
                                 else:
-                                    st.warning("⚠️ Insufficient data points for clustering.")
+                                    st.warning("Insufficient data points for clustering.")
                 else:
-                    st.warning("⚠️ Please map Depth, Gamma Ray, and Resistivity columns above.")
+                    st.warning("Please map Depth, Gamma Ray, and Resistivity columns above.")
         else:
             empty_state(
                 "log", "Petrophysics workspace",
@@ -737,11 +737,11 @@ with tab1:
                         fig.update_layout(title=f"Decline Curve Analysis - {report_tag}", yaxis_type=yaxis_type, xaxis_title="Producing Months", yaxis_title="Oil Rate (STB/D)", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
                         plotly_chart(fig)
                     except RuntimeError:
-                        st.error("⚠️ AI Failed to converge.")
+                        st.error("AI Failed to converge.")
                 else:
-                    st.warning("⚠️ Insufficient valid production data.")
+                    st.warning("Insufficient valid production data.")
         else:
-            st.error("⚠️ Could not read data.")
+            st.error("Could not read data.")
     else:
         empty_state(
             "decline", "Forecasting workspace",
@@ -811,7 +811,7 @@ with tab2:
             fig2.update_layout(title=f"OOIP Probability Distribution - {report_tag}", xaxis_title="OOIP (MMSTB)", yaxis_title="Frequency", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font=dict(color='#a7b7ca'), xaxis=dict(gridcolor='rgba(128,128,128,0.2)'), yaxis=dict(gridcolor='rgba(128,128,128,0.2)'))
             plotly_chart(fig2)
         else:
-            st.error("⚠️ Ensure Min <= Most Likely <= Max for all input variables.")
+            st.error("Ensure Min <= Most Likely <= Max for all input variables.")
 
 # ================= TAB 3: PVT CALCULATOR =================
 with tab3:
@@ -976,7 +976,7 @@ with tab4:
             )
             st.dataframe(swof_df.style.format("{:.4f}"), height=350, width='stretch')
     else:
-        st.error("⚠️ Invalid saturations! (Swc + Sorw) must be less than 1.0.")
+        st.error("Invalid saturations! (Swc + Sorw) must be less than 1.0.")
 
 # ================= TAB 5: 11-TOOLKIT =================
 with tab5:
