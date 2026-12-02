@@ -25,8 +25,11 @@ def html_block(body: str) -> None:
     ``st.markdown`` parses its body as Markdown first. Streamlit dedents the
     text, so any wrapped line that is indented by four spaces or more becomes a
     Markdown code block: the browser then shows the markup as grey text with
-    literal ``<svg>`` tags. ``st.html`` sanitises and injects the same fragment
-    as real HTML, so every component below uses it instead.
+    literal ``<svg>`` tags. ``st.html`` injects the fragment as real HTML.
+
+    Its sanitiser runs an HTML-only DOMPurify profile, which drops inline SVG
+    elements. Icons are therefore painted with CSS masks (``.sr-icon-*``) and
+    never travel through markup. Keep fragments free of ``<svg>`` children.
     """
     st.html(body)
 
@@ -64,11 +67,7 @@ def render_help_hint(lang: str = "en") -> None:
     html_block(
         f"""
         <div class="sr-hint">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <path d="M12 17h.01M9.8 9a2.2 2.2 0 1 1 3.2 2c-.7.4-1 1-1 1.8"></path>
-            </svg>
+            <i class="sr-icon sr-icon-info" aria-hidden="true"></i>
             <span>{escape(t("ui.help_hint", lang))}</span>
         </div>
         """,
@@ -266,10 +265,7 @@ def section_header(index: str, eyebrow: str, title: str, description: str, repor
                 <p>{escape(description)}</p>
             </div>
             <div class="sr-project-chip" title="{doc_attr(report_tag or t("app.project_data", lang), lang)}">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"></path>
-                    <path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"></path>
-                </svg>
+                <i class="sr-icon sr-icon-layer" aria-hidden="true"></i>
                 {escape(report_tag or t("app.project_data", lang))}
             </div>
         </div>
@@ -305,20 +301,9 @@ def top_metric_pvt(title: str, value: str, unit: str = "") -> str:
 
 
 _EMPTY_ICONS = {
-    "database": """
-        <ellipse cx="12" cy="5" rx="8" ry="3"></ellipse>
-        <path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path>
-        <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"></path>
-    """,
-    "log": """
-        <path d="M4 19V5M20 19V5M4 7h16M4 17h16"></path>
-        <path d="m7 15 3-6 3 8 3-10 2 5"></path>
-    """,
-    "decline": """
-        <path d="M3 4v16h18"></path>
-        <path d="m6 8 4 3 4-1 5 7"></path>
-        <path d="M16 17h3v-3"></path>
-    """,
+    "database": "sr-icon-database",
+    "log": "sr-icon-log",
+    "decline": "sr-icon-decline",
 }
 
 
@@ -342,12 +327,7 @@ def empty_state(
     html_block(
         f"""
         <div class="sr-empty-state">
-            <div class="sr-empty-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    {_EMPTY_ICONS.get(icon, _EMPTY_ICONS["database"])}
-                </svg>
-            </div>
+            <div class="sr-empty-icon"><i class="sr-icon {_EMPTY_ICONS.get(icon, _EMPTY_ICONS["database"])}" aria-hidden="true"></i></div>
             <div class="sr-empty-kicker">{escape(kicker)}</div>
             <h3>{escape(title)}</h3>
             <p>{escape(description)}</p>
