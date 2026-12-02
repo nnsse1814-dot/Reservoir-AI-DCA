@@ -56,13 +56,18 @@ the analysis code.
 ### How the rich panels are drawn
 
 The hero, section headings, KPI cards, empty states and footer are complete HTML
-fragments (gradients, inline SVG icons, chips). They are written with
+fragments (gradients, chips, icon slots). They are written with
 `ui_theme.html_block()`, which calls `st.html()`, never `st.markdown(...,
 unsafe_allow_html=True)`. That distinction matters: Streamlit parses a Markdown
 body *before* injecting it, and any line inside a multi-line HTML fragment that
 is indented by four spaces or more is read as a Markdown code block — which is
-how raw `<svg>`/`<div/>` text ended up rendered inside a grey box. `st.html()`
-sanitises and inserts the fragment as real HTML, so symbols and icons survive.
+how raw `<svg>`/`<div/>` text ended up rendered inside a grey box.
+
+`st.html()` also sanitises the fragment, and its DOMPurify profile allows HTML
+but not SVG, so inline icons are dropped (and can leave an empty `<svg>`
+placeholder). Icons are therefore painted with CSS masks (`.sr-icon-*` in
+`assets/theme.css`, coloured with `currentColor`) and no fragment carries
+`<svg>` markup.
 
 ### Rebuilding the single-file edition
 
