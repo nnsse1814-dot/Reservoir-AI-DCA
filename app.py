@@ -353,7 +353,7 @@ def auto_index(columns: list[str], patterns: list[str]) -> int:
 
 
 # -----------------------------------------------------------------------------
-# Production QC and surveillance — original equations retained
+# Production QC and surveillance
 # -----------------------------------------------------------------------------
 
 def hampel_filter(series: pd.Series, window: int = 15, k: float = 4.0) -> pd.Series:
@@ -536,6 +536,7 @@ with TABS[1]:
         rhob_col = c[3].selectbox(L("Bulk density", "الكثافة الحجمية"), options, index=auto_index(log_columns, ["rhob", "rhoz", "den", "zden"]), key="p_rhob")
         nphi_col = c[4].selectbox(L("Neutron porosity", "مسامية النيوترون"), options, index=auto_index(log_columns, ["nphi", "tnph", "neu", "cnc", "cnl"]), key="p_nphi")
         dt_col = c[5].selectbox(L("Sonic transit time", "زمن العبور الصوتي"), options, index=auto_index(log_columns, ["dt", "sonic", "dtc"]), key="p_dt")
+        
         with st.expander(L("Petrophysical model, Archie constants & net-pay cut-offs", "النموذج البتروفيزيائي وثوابت أرتشي وحدود صافي الطبقة المنتجة"), expanded=True):
             p1, p2, p3, p4 = st.columns(4)
             vsh_method = p1.selectbox(L("Shale-volume method", "طريقة حجم الطفل الصفحي"), ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"])
@@ -551,7 +552,8 @@ with TABS[1]:
             vsh_cut = cut1.slider(L("Maximum shale volume", "أقصى حجم للطفل الصفحي"), .10, .80, .40, .05)
             por_cut = cut2.slider(L("Minimum effective porosity", "أدنى مسامية فعالة"), .03, .30, .10, .01)
             sw_cut = cut3.slider(L("Maximum water saturation", "أقصى تشبع مائي"), .20, .90, .50, .05)
-if "None" not in [depth_col, gr_col, rt_col]:
+            
+        if "None" not in [depth_col, gr_col, rt_col]:
             work = df_log.copy()
             work.columns = log_columns
             
@@ -572,6 +574,7 @@ if "None" not in [depth_col, gr_col, rt_col]:
             work = work.drop_duplicates(subset=[depth_col])
             work = work.dropna(subset=[depth_col, gr_col, rt_col])
             work = work.sort_values(depth_col).reset_index(drop=True)
+            
             if not work.empty:
                 min_d, max_d = float(work[depth_col].min()), float(work[depth_col].max())
                 z1, z2 = st.columns(2)
@@ -804,7 +807,7 @@ with TABS[3]:
             st.error(L("Each input must satisfy Min ≤ Most Likely ≤ Max.", "يجب أن تحقق كل قيمة: الأدنى ≤ الأرجح ≤ الأعلى."))
 
 # =============================================================================
-# 05 — PVT Studio, original correlations
+# 05 — PVT Studio
 # =============================================================================
 with TABS[4]:
     section_header("05", L("PVT correlation studio", "استوديو PVT لتحليل خواص الموائع"), L("Standing black-oil and gas correlations. Every input updates the pressure-dependent curves and results table immediately.", "معادلات ستاندنج للزيت الأسود والغاز، مع تحديث فوري لمنحنيات خواص الموائع وجدول النتائج عند تغيير أي مدخل."), L("Live calculation", "حساب مباشر"))
