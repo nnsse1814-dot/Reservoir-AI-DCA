@@ -551,13 +551,27 @@ with TABS[1]:
             vsh_cut = cut1.slider(L("Maximum shale volume", "أقصى حجم للطفل الصفحي"), .10, .80, .40, .05)
             por_cut = cut2.slider(L("Minimum effective porosity", "أدنى مسامية فعالة"), .03, .30, .10, .01)
             sw_cut = cut3.slider(L("Maximum water saturation", "أقصى تشبع مائي"), .20, .90, .50, .05)
-        if "None" not in [depth_col, gr_col, rt_col]:
+if "None" not in [depth_col, gr_col, rt_col]:
             work = df_log.copy()
             work.columns = log_columns
-            work.replace([-999.25, -999, -9999], np.nan, inplace=True)
+            
+            # 1. تحويل الأعمدة إلى أرقام (Numeric) أولاً
             for col in [depth_col, gr_col, rt_col, rhob_col, nphi_col, dt_col]:
-                if col != "None": work[col] = pd.to_numeric(work[col], errors="coerce")
-            work = work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col).reset_index(drop=True)
+                if col != "None": 
+                    work[col] = pd.to_numeric(work[col], errors="coerce")
+            
+            # 2. استبدال القيم الخالية المتعارف عليها (الآن وهي أرقام)
+            work.replace([-999.25, -999.0, -999, -9999.0, -9999], np.nan, inplace=True)
+            
+            # 3. فلترة أمان إضافية: أي قراءة سالبة غير منطقية للمنحنيات تُعتبر Null
+            for col in [gr_col, rt_col, rhob_col, nphi_col, dt_col]:
+                if col != "None":
+                    work.loc[work[col] < -99, col] = np.nan
+            
+            # 4. إزالة الأعماق المكررة (لتفادي تداخل الخطوط)، الترتيب حسب العمق، ثم إزالة الـ NaNs
+            work = work.drop_duplicates(subset=[depth_col])
+            work = work.dropna(subset=[depth_col, gr_col, rt_col])
+            work = work.sort_values(depth_col).reset_index(drop=True)
             if not work.empty:
                 min_d, max_d = float(work[depth_col].min()), float(work[depth_col].max())
                 z1, z2 = st.columns(2)
