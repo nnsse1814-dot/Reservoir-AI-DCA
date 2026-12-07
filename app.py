@@ -1,3 +1,5 @@
+import os
+import tempfile
 import base64
 import io
 from html import escape
@@ -11,11 +13,13 @@ from plotly.subplots import make_subplots
 from scipy.optimize import curve_fit
 import streamlit as st
 
+# استدعاء مكتبة petrolib بدلاً من lasio بشكل مباشر
 try:
-    import lasio
-    LASIO_AVAILABLE = True
+    import petrolib
+    from petrolib.file_reader import load_las
+    PETROLIB_AVAILABLE = True
 except ImportError:
-    LASIO_AVAILABLE = False
+    PETROLIB_AVAILABLE = False
 
 try:
     from sklearn.cluster import KMeans
@@ -276,13 +280,30 @@ def read_log_data(uploaded_file) -> pd.DataFrame | None:
         uploaded_file.seek(0)
         name = uploaded_file.name.lower()
         if name.endswith(".las"):
-            if not LASIO_AVAILABLE:
-                st.error(L("Install lasio to read LAS files.", "ثبّت مكتبة lasio لقراءة ملفات LAS."))
+            if not PETROLIB_AVAILABLE:
+                st.error(L("Install petrolib to read LAS files.", "ثبّت مكتبة petrolib لقراءة ملفات LAS."))
                 return None
             
-            # تحويل البيانات إلى نص ثم إلى Text Stream لتفهمها مكتبة lasio كملف حقيقي
-            text = uploaded_file.read().decode("utf-8", errors="replace")
-            return lasio.read(io.StringIO(text)).df().reset_index()
+            # حفظ الملف المرفوع مؤقتاً في سيرفر Streamlit لتتمكن petrolib من قراءته كمسار
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".las") as tmp_file:
+                tmp_file.write(uploaded_file.read())
+                tmp_path = tmp_file.name
+            
+            try:
+                # استخدام petrolib لقراءة الملف
+                well_data = load_las(tmp_path)
+                
+                # استخراج البيانات كـ DataFrame (حسب مكتبة بترولاب)
+                df = well_data.df() 
+                
+                # حذف الملف المؤقت بعد الاستخراج
+                os.remove(tmp_path)
+                
+                return df.reset_index()
+            except Exception as e:
+                # في حال فشلت القراءة يتم الحذف لعدم استهلاك مساحة
+                os.remove(tmp_path)
+                raise e
             
         if name.endswith(".csv"):
             return pd.read_csv(uploaded_file)
@@ -392,7 +413,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
     fig.add_trace(go.Scatter(x=sm.index, y=sm["q_o"], mode="lines", name=L("Oil 30-day median", "وسيط الزيت 30 يومًا"), line=dict(color=COLORS["green"], width=2.5)), row=1, col=1)
     fig.update_yaxes(type="log", title_text="STB/D", row=1, col=1)
 
-    # 2. Water Cut (Cleaned up, no WOR overlap)
+    # 2. Water Cut
     fig.add_trace(go.Scatter(x=p.index, y=p["WC"] * 100, mode="markers", name=L("Daily WC (%)", "القطع المائي اليومي (%)"), marker=dict(color="#8494aa", size=4, opacity=.42)), row=1, col=2)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["WC"] * 100, mode="lines", name=L("WC 30-day median (%)", "وسيط القطع المائي 30 يومًا (%)"), line=dict(color=COLORS["blue"], width=2.6)), row=1, col=2)
     fig.update_yaxes(title_text=L("Water cut (%)", "القطع المائي (%)"), range=[0, 105], row=1, col=2)
@@ -411,7 +432,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
 
 
 # -----------------------------------------------------------------------------
-# Arps decline — original equation and bounds
+# Arps decline
 # -----------------------------------------------------------------------------
 
 def arps_equation(t, qi, b, di):
