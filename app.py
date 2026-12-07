@@ -1,5 +1,3 @@
-import os
-import tempfile
 import base64
 import io
 from html import escape
@@ -13,13 +11,11 @@ from plotly.subplots import make_subplots
 from scipy.optimize import curve_fit
 import streamlit as st
 
-# استدعاء مكتبة petrolib 
 try:
-    import petrolib
-    from petrolib.file_reader import load_las
-    PETROLIB_AVAILABLE = True
+    import lasio
+    LASIO_AVAILABLE = True
 except ImportError:
-    PETROLIB_AVAILABLE = False
+    LASIO_AVAILABLE = False
 
 try:
     from sklearn.cluster import KMeans
@@ -62,6 +58,7 @@ def L(english: str, arabic: str) -> str:
 
 
 def run_module(key: str, label: str) -> bool:
+    """Persist the first run so results remain visible on later input changes."""
     state_key = f"ran_{key}"
     st.session_state.setdefault(state_key, False)
     if st.button(label, key=f"run_{key}", type="primary", width="stretch"):
@@ -244,20 +241,6 @@ def download_csv(label: str, frame: pd.DataFrame, filename: str, key: str) -> No
     st.download_button(label, data=frame.to_csv(index=False).encode("utf-8-sig"), file_name=filename, mime="text/csv", key=key)
 
 
-def add_log_trace(fig, x_data, y_data, col_idx, name, color, fill=None, dash=None, width=1.3):
-    """رسم المسار بذكاء: عزل بيانات الـ NaN لمنع التشوهات الرسومية والكتل المصمتة"""
-    mask = x_data.notna() & y_data.notna()
-    if mask.sum() > 0:
-        line_props = dict(color=color, width=width)
-        if dash: line_props["dash"] = dash
-        fig.add_trace(go.Scatter(
-            x=x_data[mask], 
-            y=y_data[mask], 
-            name=name, 
-            fill=fill, 
-            line=line_props
-        ), row=1, col=col_idx)
-
 # -----------------------------------------------------------------------------
 # Data readers
 # -----------------------------------------------------------------------------
@@ -293,23 +276,13 @@ def read_log_data(uploaded_file) -> pd.DataFrame | None:
         uploaded_file.seek(0)
         name = uploaded_file.name.lower()
         if name.endswith(".las"):
-            if not PETROLIB_AVAILABLE:
-                st.error(L("Install petrolib to read LAS files.", "ثبّت مكتبة petrolib لقراءة ملفات LAS."))
+            if not LASIO_AVAILABLE:
+                st.error(L("Install lasio to read LAS files.", "ثبّت مكتبة lasio لقراءة ملفات LAS."))
                 return None
             
-            # قراءة متقدمة وآمنة جداً لـ Streamlit Buffer لتتوافق مع Petrolib
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".las", mode='wb') as tmp_file:
-                tmp_file.write(uploaded_file.getvalue())
-                tmp_path = tmp_file.name
-            
-            try:
-                well_data = load_las(tmp_path)
-                df = well_data.df() 
-                os.remove(tmp_path)
-                return df.reset_index()
-            except Exception as e:
-                os.remove(tmp_path)
-                raise e
+            # Using io.StringIO to create a text stream for lasio
+            text = uploaded_file.read().decode("utf-8", errors="replace")
+            return lasio.read(io.StringIO(text)).df().reset_index()
             
         if name.endswith(".csv"):
             return pd.read_csv(uploaded_file)
@@ -359,7 +332,7 @@ def auto_index(columns: list[str], patterns: list[str]) -> int:
 
 
 # -----------------------------------------------------------------------------
-# Production QC and surveillance
+# Production QC and surveillance — original equations retained
 # -----------------------------------------------------------------------------
 
 def hampel_filter(series: pd.Series, window: int = 15, k: float = 4.0) -> pd.Series:
@@ -414,19 +387,23 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
         vertical_spacing=.16, horizontal_spacing=.11
     )
     
+    # 1. Oil Rate
     fig.add_trace(go.Scatter(x=p.index, y=p["q_o"], mode="markers", name=L("Daily oil", "الزيت اليومي"), marker=dict(color="#8494aa", size=4, opacity=.45)), row=1, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["q_o"], mode="lines", name=L("Oil 30-day median", "وسيط الزيت 30 يومًا"), line=dict(color=COLORS["green"], width=2.5)), row=1, col=1)
     fig.update_yaxes(type="log", title_text="STB/D", row=1, col=1)
 
+    # 2. Water Cut (Cleaned up, no WOR overlap)
     fig.add_trace(go.Scatter(x=p.index, y=p["WC"] * 100, mode="markers", name=L("Daily WC (%)", "القطع المائي اليومي (%)"), marker=dict(color="#8494aa", size=4, opacity=.42)), row=1, col=2)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["WC"] * 100, mode="lines", name=L("WC 30-day median (%)", "وسيط القطع المائي 30 يومًا (%)"), line=dict(color=COLORS["blue"], width=2.6)), row=1, col=2)
     fig.update_yaxes(title_text=L("Water cut (%)", "القطع المائي (%)"), range=[0, 105], row=1, col=2)
 
+    # 3. GOR
     fig.add_trace(go.Scatter(x=p.index, y=p["GOR"], mode="markers", name="GOR", marker=dict(color="#8494aa", size=4, opacity=.45)), row=2, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["GOR"], mode="lines", name=L("GOR 30-day median", "وسيط GOR لـ30 يومًا"), line=dict(color=COLORS["amber"], width=2.5)), row=2, col=1)
     outliers = p[p["out_GOR"]]
     fig.add_trace(go.Scatter(x=outliers.index, y=outliers["GOR"], mode="markers", name=L("GOR outliers", "قيم GOR الشاذة"), marker=dict(color=COLORS["rose"], symbol="x", size=6)), row=2, col=1)
     
+    # 4. Cumulative Oil Np
     fig.add_trace(go.Scatter(x=p.index, y=p["Np"], mode="lines", name="Np", line=dict(color=COLORS["blue"], width=2.2), fill="tozeroy"), row=2, col=2)
     
     fig.update_layout(height=700, hovermode="x unified", showlegend=True)
@@ -434,7 +411,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
 
 
 # -----------------------------------------------------------------------------
-# Arps decline
+# Arps decline — original equation and bounds
 # -----------------------------------------------------------------------------
 
 def arps_equation(t, qi, b, di):
@@ -476,7 +453,7 @@ with TABS[0]:
     production_upload("qc_upload")
     df_qc = st.session_state.production_df
     if df_qc is None or df_qc.empty:
-        empty_state(L("Start with production data", "ابدأ بتحميل بيانات الإنتاج"), L("Upload an OFM export above or load demonstration data.", "حمّل ملف التشغيل والإنتاج أعلاه أو استخدم البيانات التوضيحية."))
+        empty_state(L("Start with production data", "ابدأ بتحميل بيانات الإنتاج"), L("Upload an OFM export above."))
     else:
         st.caption(f"{L('Active file', 'الملف النشط')}: {st.session_state.production_name} · {len(df_qc):,} {L('rows', 'صف')}")
         raw_columns = [str(column) for column in df_qc.columns]
@@ -525,7 +502,7 @@ with TABS[1]:
     log_upload("petro_upload")
     df_log = st.session_state.log_df
     if df_log is None or df_log.empty:
-        empty_state(L("Load a well log to begin", "حمّل مجسًا بئريًا للبدء"), L("Upload LAS, CSV or Excel above, or use the demonstration log.", "حمّل ملف LAS أو CSV أو Excel أعلاه، أو استخدم المجس التوضيحي."))
+        empty_state(L("Load a well log to begin", "حمّل مجسًا بئريًا للبدء"), L("Upload LAS, CSV or Excel above."))
     else:
         st.caption(f"{L('Active file', 'الملف النشط')}: {st.session_state.log_name} · {len(df_log):,} {L('samples', 'عينة')}")
         log_columns = [str(column) for column in df_log.columns]
@@ -538,7 +515,6 @@ with TABS[1]:
         rhob_col = c[3].selectbox(L("Bulk density", "الكثافة الحجمية"), options, index=auto_index(log_columns, ["rhob", "rhoz", "den", "zden"]), key="p_rhob")
         nphi_col = c[4].selectbox(L("Neutron porosity", "مسامية النيوترون"), options, index=auto_index(log_columns, ["nphi", "tnph", "neu", "cnc", "cnl"]), key="p_nphi")
         dt_col = c[5].selectbox(L("Sonic transit time", "زمن العبور الصوتي"), options, index=auto_index(log_columns, ["dt", "sonic", "dtc"]), key="p_dt")
-        
         with st.expander(L("Petrophysical model, Archie constants & net-pay cut-offs", "النموذج البتروفيزيائي وثوابت أرتشي وحدود صافي الطبقة المنتجة"), expanded=True):
             p1, p2, p3, p4 = st.columns(4)
             vsh_method = p1.selectbox(L("Shale-volume method", "طريقة حجم الطفل الصفحي"), ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"])
@@ -554,49 +530,25 @@ with TABS[1]:
             vsh_cut = cut1.slider(L("Maximum shale volume", "أقصى حجم للطفل الصفحي"), .10, .80, .40, .05)
             por_cut = cut2.slider(L("Minimum effective porosity", "أدنى مسامية فعالة"), .03, .30, .10, .01)
             sw_cut = cut3.slider(L("Maximum water saturation", "أقصى تشبع مائي"), .20, .90, .50, .05)
-            
         if "None" not in [depth_col, gr_col, rt_col]:
             work = df_log.copy()
             work.columns = log_columns
-            
-            # --- تعديلات جوهرية لمنع التشوهات الرسومية وإجبار الكود على تنظيف البيانات المفقودة ---
-            # 1. إجبار كافة الأعمدة أن تكون من نوع أرقام
+            work.replace([-999.25, -999, -9999], np.nan, inplace=True)
             for col in [depth_col, gr_col, rt_col, rhob_col, nphi_col, dt_col]:
-                if col != "None": 
-                    work[col] = pd.to_numeric(work[col], errors="coerce")
-            
-            # 2. فلترة الحدود الفيزيائية للمنحنيات (أفضل من استبدال رقم محدد للقيم المفقودة)
-            work = work.dropna(subset=[depth_col])
-            work = work[work[depth_col] > 0]
-            
-            if gr_col != "None":
-                work.loc[(work[gr_col] < 0) | (work[gr_col] > 1500), gr_col] = np.nan
-            if rt_col != "None":
-                work.loc[(work[rt_col] < 0.01) | (work[rt_col] > 100000), rt_col] = np.nan
-            if rhob_col != "None":
-                work.loc[(work[rhob_col] < 0.5) | (work[rhob_col] > 5.0), rhob_col] = np.nan
-            if nphi_col != "None":
-                work.loc[(work[nphi_col] < -0.5) | (work[nphi_col] > 1.5), nphi_col] = np.nan
-            if dt_col != "None":
-                work.loc[(work[dt_col] < 30) | (work[dt_col] > 400), dt_col] = np.nan
-                
-            # 3. إزالة الأعماق المكررة وترتيبها لتفادي رجوع الخطوط
-            work = work.sort_values(depth_col).drop_duplicates(subset=[depth_col]).reset_index(drop=True)
-            
+                if col != "None": work[col] = pd.to_numeric(work[col], errors="coerce")
+            work = work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col).reset_index(drop=True)
             if not work.empty:
                 min_d, max_d = float(work[depth_col].min()), float(work[depth_col].max())
                 z1, z2 = st.columns(2)
                 top = z1.number_input(L("Target-zone top", "قمة المكمن المستهدف"), value=min_d, step=.5)
                 base = z2.number_input(L("Target-zone base", "قاعدة المكمن المستهدف"), value=max_d, step=.5)
                 zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
-                
                 eval_tab, xplot_tab, ml_tab = st.tabs([L("Formation evaluation & 5-track log", "تقييم التكوين والمسارات الخمسة"), L("Lithology crossplots", "المخططات التوافقية للصخور"), L("Machine learning", "التعلّم الآلي")])
                 with eval_tab:
                     if run_module("petro_eval", L("Run comprehensive evaluation", "تشغيل التقييم البتروفيزيائي الشامل")):
                         if zone.empty:
                             st.error(L("Selected depth interval contains no data.", "الفترة العمقية المختارة لا تحتوي على بيانات."))
                         else:
-                            # الحسابات
                             gr_min, gr_max = zone[gr_col].quantile(.05), zone[gr_col].quantile(.95)
                             igr = np.clip((zone[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
                             if vsh_method == "Larionov (Tertiary)": zone["VSH"] = .083 * (2 ** (3.7 * igr) - 1)
@@ -605,11 +557,9 @@ with TABS[1]:
                             elif vsh_method == "Steiber": zone["VSH"] = igr / (3 - 2 * igr)
                             else: zone["VSH"] = igr
                             zone["VSH"] = np.clip(zone["VSH"], 0, 1)
-                            
                             has_rhob = rhob_col != "None" and zone[rhob_col].notna().sum() > 5
                             has_nphi = nphi_col != "None" and zone[nphi_col].notna().sum() > 5
                             has_dt = dt_col != "None" and zone[dt_col].notna().sum() > 5
-                            
                             if por_method == "Density" and has_rhob:
                                 zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), .001, .45)
                             elif por_method == "Neutron-Density (RMS)" and has_rhob and has_nphi:
@@ -623,19 +573,16 @@ with TABS[1]:
                             else:
                                 zone["PHIT"] = np.clip(.22 * (1 - zone["VSH"]), .01, .35)
                                 st.info(L("No porosity log available; PHIT uses the original clean-sand baseline estimate.", "لا يوجد منحنى مسامية؛ استُخدم تقدير خط الأساس للرمل النظيف كما في الكود الأصلي."))
-                            
                             zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * .08, .001, .45)
                             rt_clean = zone[rt_col].clip(lower=.01)
                             zone["SW"] = np.clip(((archie_a * rw_val) / ((zone["PHIE"] ** archie_m) * rt_clean)) ** (1 / archie_n), 0, 1)
                             zone["NET_RES"] = ((zone["VSH"] <= vsh_cut) & (zone["PHIE"] >= por_cut)).astype(int)
                             zone["NET_PAY"] = ((zone["NET_RES"] == 1) & (zone["SW"] <= sw_cut)).astype(int)
-                            
-                            step = np.median(np.diff(zone[depth_col].dropna())) if len(zone.dropna(subset=[depth_col])) > 1 else .5
+                            step = np.median(np.diff(zone[depth_col])) if len(zone) > 1 else .5
                             gross = base - top
                             net_res = zone["NET_RES"].sum() * step
                             net_pay = zone["NET_PAY"].sum() * step
                             pay = zone[zone["NET_PAY"] == 1]
-                            
                             show_metrics([
                                 (L("Gross thickness", "السماكة الإجمالية"), f"{gross:.1f}", "ft", "#a78bfa"),
                                 (L("Net reservoir", "صافي سماكة المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
@@ -644,20 +591,16 @@ with TABS[1]:
                                 (L("Pay-average porosity", "متوسط مسامية الطبقة المنتجة"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
                                 (L("Pay-average Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
                             ])
-                            
                             export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "NET_RES", "NET_PAY"]
                             download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
-                            
-                            # استخدام دالة الرسم المعزولة لمنع تشوه المخرجات أو التكتل
                             fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
-                            add_log_trace(fig, zone[gr_col], zone[depth_col], 1, "GR", COLORS["green"])
-                            add_log_trace(fig, zone["VSH"], zone[depth_col], 2, "VSH", COLORS["amber"], fill="tozerox")
-                            add_log_trace(fig, zone[rt_col], zone[depth_col], 3, "RT", COLORS["rose"])
-                            add_log_trace(fig, zone["PHIT"], zone[depth_col], 4, "PHIT", "#8494aa", dash="dot", width=1)
-                            add_log_trace(fig, zone["PHIE"], zone[depth_col], 4, "PHIE", COLORS["blue"], fill="tozerox")
-                            add_log_trace(fig, zone["SW"], zone[depth_col], 5, "SW", "#22d3ee", fill="tozerox")
-                            add_log_trace(fig, zone["NET_PAY"], zone[depth_col], 5, "NET PAY", COLORS["green"], fill="tozerox", width=.7)
-                            
+                            fig.add_trace(go.Scatter(x=zone[gr_col], y=zone[depth_col], name="GR", line=dict(color=COLORS["green"], width=1.3)), row=1, col=1)
+                            fig.add_trace(go.Scatter(x=zone["VSH"], y=zone[depth_col], name="VSH", fill="tozerox", line=dict(color=COLORS["amber"], width=1.3)), row=1, col=2)
+                            fig.add_trace(go.Scatter(x=zone[rt_col], y=zone[depth_col], name="RT", line=dict(color=COLORS["rose"], width=1.3)), row=1, col=3)
+                            fig.add_trace(go.Scatter(x=zone["PHIT"], y=zone[depth_col], name="PHIT", line=dict(color="#8494aa", width=1, dash="dot")), row=1, col=4)
+                            fig.add_trace(go.Scatter(x=zone["PHIE"], y=zone[depth_col], name="PHIE", fill="tozerox", line=dict(color=COLORS["blue"], width=1.3)), row=1, col=4)
+                            fig.add_trace(go.Scatter(x=zone["SW"], y=zone[depth_col], name="SW", fill="tozerox", line=dict(color="#22d3ee", width=1.3)), row=1, col=5)
+                            fig.add_trace(go.Scatter(x=zone["NET_PAY"], y=zone[depth_col], name="NET PAY", fill="tozerox", line=dict(color=COLORS["green"], width=.7)), row=1, col=5)
                             fig.update_xaxes(type="log", row=1, col=3)
                             fig.update_xaxes(range=[.45, 0], row=1, col=4)
                             fig.update_xaxes(range=[0, 1], row=1, col=2)
@@ -731,7 +674,7 @@ with TABS[2]:
     production_upload("dca_upload")
     df_dca = st.session_state.production_df
     if df_dca is None or df_dca.empty:
-        empty_state(L("Build a forecast from production history", "أنشئ توقعًا من تاريخ الإنتاج"), L("Upload time-series production data above.", "حمّل بيانات الإنتاج الزمنية أعلاه."))
+        empty_state(L("Build a forecast from production history", "أنشئ توقعًا من تاريخ الإنتاج"), L("Upload time-series production data above."))
     else:
         dca_columns = [str(column) for column in df_dca.columns]
         work_dca = df_dca.copy()
@@ -756,8 +699,11 @@ with TABS[2]:
                     q_forecast = arps_equation(t_forecast, qi_opt, b_opt, di_opt)
                     eco_mask = q_forecast >= economic_limit
                     t_eco, q_eco = t_forecast[eco_mask], q_forecast[eco_mask]
-                    integrate = np.trapezoid if hasattr(np, "trapezoid") else getattr(np, "trapz")
+                    
+                    # Safe handling for numpy trapz/trapezoid function across versions
+                    integrate = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
                     eur = integrate(q_eco, t_eco) * 30.4 if len(t_eco) > 1 else 0
+                    
                     show_metrics([
                         (L("Initial rate qi", "معدل الإنتاج الابتدائي qi"), f"{qi_opt:.0f}", "STB/D", COLORS["blue"]),
                         (L("Arps exponent b", "أس أربس b"), f"{b_opt:.3f}", "", COLORS["green"]),
@@ -826,7 +772,7 @@ with TABS[3]:
             st.error(L("Each input must satisfy Min ≤ Most Likely ≤ Max.", "يجب أن تحقق كل قيمة: الأدنى ≤ الأرجح ≤ الأعلى."))
 
 # =============================================================================
-# 05 — PVT Studio
+# 05 — PVT Studio, original correlations
 # =============================================================================
 with TABS[4]:
     section_header("05", L("PVT correlation studio", "استوديو PVT لتحليل خواص الموائع"), L("Standing black-oil and gas correlations. Every input updates the pressure-dependent curves and results table immediately.", "معادلات ستاندنج للزيت الأسود والغاز، مع تحديث فوري لمنحنيات خواص الموائع وجدول النتائج عند تغيير أي مدخل."), L("Live calculation", "حساب مباشر"))
@@ -900,7 +846,7 @@ with TABS[4]:
         st.dataframe(pvt_table, width="stretch", height=300, hide_index=True)
 
 # =============================================================================
-# 06 — Relative permeability
+# 06 — Relative permeability, original Corey equations
 # =============================================================================
 with TABS[5]:
     section_header("06", L("Corey relative permeability", "النفاذية النسبية بمعادلة كوري"), L("Drainage relative-permeability curves and ECLIPSE SWOF export. Curves update immediately with saturation and Corey exponents.", "منحنيات النفاذية النسبية لعملية الإحلال وجدول SWOF لمحاكي ECLIPSE، مع تحديث مباشر عند تغيير التشبع وأسس كوري."), L("Live calculation", "حساب مباشر"))
