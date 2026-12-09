@@ -1591,11 +1591,13 @@ with TABS[6]:
 # -----------------------------------------------------------------------------
 # Footer
 # -----------------------------------------------------------------------------
+footer_logo = logo_img(30).replace("<img ", '<img style="width:30px;height:30px;object-fit:contain;" ')
+
 st.markdown(
     f'''<footer class="sr-footer">
-        <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
-        <div class="sr-footer-review">{L("Technical Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
-        <div class="sr-footer-org">{logo_img(24)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.3", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.3")}</span></div>
+        <div class="sr-footer-author" style="font-size:15px;font-weight:700;">{L("Designed & Developed by <span style='font-size:15px;'>NASR BALASH</span>", "تصميم وتطوير المهندس <span style='font-size:15px;'>نصر بلاش</span>")}</div>
+        <div class="sr-footer-review" style="font-size:15px;font-weight:600;color:var(--soft);opacity:1;">{L("Technical Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
+        <div class="sr-footer-org" style="font-size:15px;font-weight:600;color:var(--soft);gap:10px;margin-top:6px;">{footer_logo}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.3", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.3")}</span></div>
     </footer>''',
     unsafe_allow_html=True,
 )
