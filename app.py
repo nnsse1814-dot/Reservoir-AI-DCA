@@ -1589,13 +1589,13 @@ with TABS[6]:
                 plotly_chart(fig, 360)
 
 # -----------------------------------------------------------------------------
-# Footer (Prominent developer credit for Nasr Balash)
+# Footer
 # -----------------------------------------------------------------------------
 st.markdown(
     f'''<footer class="sr-footer">
         <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
-        <div class="sr-footer-org">{logo_img(22)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.3", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.3")}</span></div>
         <div class="sr-footer-review">{L("Technical Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
+        <div class="sr-footer-org">{logo_img(24)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.3", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.3")}</span></div>
     </footer>''',
     unsafe_allow_html=True,
 )
