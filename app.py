@@ -1956,7 +1956,7 @@ with TABS[6]:
 st.markdown(
     f'''<footer class="sr-footer">
         <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
-        <div class="sr-footer-review">{L("Technical Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
+        <div class="sr-footer-review">{L("Equations Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
         <div class="sr-footer-org">{logo_img(30)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.4", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.4")}</span></div>
     </footer>''',
     unsafe_allow_html=True,
