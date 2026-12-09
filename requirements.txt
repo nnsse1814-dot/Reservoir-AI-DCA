@@ -8,3 +8,4 @@ xlrd>=2.0
 Pillow>=10.0
 lasio>=0.31
 scikit-learn>=1.4
+petrolib
