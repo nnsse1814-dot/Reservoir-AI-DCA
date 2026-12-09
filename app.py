@@ -1361,7 +1361,7 @@ with TABS[2]:
                                     if p_ab_est is not None:
                                         st.caption(L("Note: Abandonment pressure is a linear P vs. Np depletion estimate from your pressure column (not a full material-balance simulation).", "ملاحظة: الضغط التقديري عند الإغلاق مبني على اتجاه خطي بين الضغط والإنتاج التراكمي من ملفك وليس محاكاة موازنة حجمية كاملة."))
 
-                                  fig = go.Figure()
+                                    fig = go.Figure()
                                     fig.add_trace(go.Scatter(x=hist["__dt"], y=hist["__qo"], mode="markers", name=L("Full history", "كامل التاريخ"), marker=dict(color="#8494aa", size=5, opacity=0.45)))
                                     fig.add_trace(go.Scatter(x=fit_df["__dt"], y=fit_df["__qo"], mode="markers", name=L("Selected fit window", "نافذة التطابق المختارة"), marker=dict(color=COLORS["green"], size=6)))
                                     fit_curve_q = arps_equation(t_fit_m, qi_opt, b_opt, di_opt)
