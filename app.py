@@ -727,7 +727,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str) 
 # -----------------------------------------------------------------------------
 # Sidebar project data
 # -----------------------------------------------------------------------------
-st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.4", "أطلس سرت للمكامن · V2.4")}</span></div></div>', unsafe_allow_html=True)
+st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V1.0", "أطلس سرت للمكامن · V1.0")}</span></div></div>', unsafe_allow_html=True)
 with st.sidebar.expander(L("01  Project setup", "01  إعداد المشروع"), expanded=True):
     field_name = st.text_input(L("Field name", "اسم الحقل"), placeholder=L("e.g. El-Khair Field", "مثال: حقل الخير"))
     well_name = st.text_input(L("Well name", "اسم البئر"), placeholder=L("e.g. A7H-LP3D", "مثال: A7H-LP3D"))
@@ -1957,7 +1957,7 @@ st.markdown(
     f'''<footer class="sr-footer">
         <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
         <div class="sr-footer-review">{L("Equations Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
-        <div class="sr-footer-org">{logo_img(30)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.4", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.4")}</span></div>
+        <div class="sr-footer-org">{logo_img(30)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V1.0", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V1.0")}</span></div>
     </footer>''',
     unsafe_allow_html=True,
 )
