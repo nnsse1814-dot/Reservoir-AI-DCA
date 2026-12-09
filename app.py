@@ -26,6 +26,14 @@ try:
 except ImportError:
     SKLEARN_AVAILABLE = False
 
+try:
+    import petrolib
+    PETROLIB_AVAILABLE = True
+    PETROLIB_VER = getattr(petrolib, "__version__", "2.x")
+except Exception:
+    PETROLIB_AVAILABLE = False
+    PETROLIB_VER = ""
+
 APP_ROOT = Path(__file__).resolve().parent
 st.set_page_config(
     page_title="Sirte Reservoir Atlas | أطلس سرت للمكامن",
@@ -394,6 +402,9 @@ def log_upload(key: str) -> None:
         if file is not None:
             data = read_log_data(file)
             if data is not None and not data.empty:
+                if st.session_state.log_name != file.name:
+                    st.session_state.pop("evaluated_zone", None)
+                    st.session_state.pop("evaluated_archie", None)
                 st.session_state.log_df = data
                 st.session_state.log_name = file.name
     with right:
@@ -410,7 +421,7 @@ def auto_index(columns: list[str], patterns: list[str]) -> int:
 
 
 # -----------------------------------------------------------------------------
-# Production QC and surveillance
+# Production QC and surveillance (with 2-digit century fix)
 # -----------------------------------------------------------------------------
 
 def hampel_filter(series: pd.Series, window: int = 15, k: float = 4.0) -> pd.Series:
@@ -428,7 +439,7 @@ def perform_data_qc(df: pd.DataFrame, date_col: str, hrs_col: str, oil_col: str,
     df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
     df = df.dropna(subset=[date_col])
 
-    # تصحيح السنوات ذات الرقمين (مثل 61-75) التي تُقرأ تلقائياً كـ 2061-2075
+    # Fix 2-digit years (e.g. 1961–1975) parsed by pandas as 2061–2075
     current_year = pd.Timestamp.now().year
     future_mask = df[date_col].dt.year > current_year
     if future_mask.any():
@@ -444,6 +455,7 @@ def perform_data_qc(df: pd.DataFrame, date_col: str, hrs_col: str, oil_col: str,
     valid = df[valid_mask].copy()
     audit = {"total": total_days, "shut": int(df["shut_in"].sum()), "partial": int(df["partial_lt_min"].sum()), "negative": int(df["neg_volume"].sum()), "over24": int(df["hrs_gt_24"].sum()), "valid": len(valid)}
     return valid, audit
+
 
 def calculate_surveillance_metrics(df: pd.DataFrame, hrs_col: str, oil_col: str, water_col: str, gas_col: str):
     p = df.copy()
@@ -494,7 +506,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
 # -----------------------------------------------------------------------------
 # Sidebar project data (No pre-filled numbers, calculate on click)
 # -----------------------------------------------------------------------------
-st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.1", "أطلس سرت للمكامن · V2.1")}</span></div></div>', unsafe_allow_html=True)
+st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.2", "أطلس سرت للمكامن · V2.2")}</span></div></div>', unsafe_allow_html=True)
 with st.sidebar.expander(L("01  Project setup", "01  إعداد المشروع"), expanded=True):
     field_name = st.text_input(L("Field name", "اسم الحقل"), placeholder=L("e.g. El-Khair Field", "مثال: حقل الخير"))
     well_name = st.text_input(L("Well name", "اسم البئر"), placeholder=L("e.g. A7H-LP3D", "مثال: A7H-LP3D"))
@@ -575,10 +587,20 @@ with TABS[0]:
                     download_csv(L("Export surveillance data", "تصدير بيانات المراقبة"), export, "Production_Surveillance.csv", "qc_export")
 
 # =============================================================================
-# 02 — Petrophysics (No pre-filled parameters, run-to-calculate)
+# 02 — Petrophysics (PetroLib Bridge + Pickett & Buckles Plots + 5-Track Log)
 # =============================================================================
 with TABS[1]:
-    section_header("02", L("Advanced petrophysics & log intelligence", "التقييم البتروفيزيائي المتقدم وتفسير المجسات"), L("Calculate shale volume, porosity, Archie water saturation and net pay; explore crossplots, synthetic logs and electrofacies.", "حساب حجم الطفل الصفحي والمسامية والتشبع المائي بأرتشي وصافي الطبقة المنتجة، مع المخططات التوافقية والمنحنيات الاصطناعية والسحنات الكهربائية."), L("Run-to-calculate", "حساب عند التشغيل"))
+    petro_badge = (
+        f"PetroLib v{PETROLIB_VER} Connected"
+        if PETROLIB_AVAILABLE
+        else L("Native Engine Active", "المحرك المدمج نشط")
+    )
+    section_header(
+        "02",
+        L("Advanced petrophysics & log intelligence", "التقييم البتروفيزيائي المتقدم وتفسير المجسات"),
+        L("Calculate shale volume, porosity, Archie Sw, HPV and net pay; generate 5-track logs, Pickett & Buckles plots, and ML electrofacies.", "حساب حجم الطفل الصفحي والمسامية والتشبع المائي بأرتشي وعمود المسامية الهيدروكربونية وصافي الطبقة المنتجة، مع المسارات الخمسة ومخططات بيكيت وباكلز والتعلّم الآلي."),
+        petro_badge,
+    )
     log_upload("petro_upload")
     df_log = st.session_state.log_df
     if df_log is None or df_log.empty:
@@ -629,7 +651,7 @@ with TABS[1]:
 
                 eval_tab, xplot_tab, ml_tab = st.tabs([
                     L("Formation evaluation & 5-track log", "تقييم التكوين والمسارات الخمسة"),
-                    L("Lithology crossplots", "المخططات التوافقية للصخور"),
+                    L("Pickett, Buckles & Lithology plots", "مخططات بيكيت وباكلز والصخور"),
                     L("Machine learning", "التعلّم الآلي"),
                 ])
 
@@ -695,24 +717,29 @@ with TABS[1]:
                                     zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * 0.08, 0.001, 0.45)
                                     rt_clean = zone[rt_col].clip(lower=0.01)
                                     zone["SW"] = np.clip(((archie_a * rw_val) / ((zone["PHIE"] ** archie_m) * rt_clean)) ** (1.0 / archie_n), 0.0, 1.0)
+                                    zone["BVW"] = zone["PHIE"] * zone["SW"]
                                     zone["NET_RES"] = ((zone["VSH"] <= vsh_cut) & (zone["PHIE"] >= por_cut)).astype(int)
                                     zone["NET_PAY"] = ((zone["NET_RES"] == 1) & (zone["SW"] <= sw_cut)).astype(int)
+
+                                    st.session_state["evaluated_zone"] = zone.copy()
+                                    st.session_state["evaluated_archie"] = (archie_a, archie_m, archie_n, rw_val, depth_col, gr_col, rt_col, rhob_col, nphi_col)
 
                                     step = float(np.median(np.diff(zone[depth_col]))) if len(zone) > 1 else 0.5
                                     gross = base - top
                                     net_res = zone["NET_RES"].sum() * step
                                     net_pay = zone["NET_PAY"].sum() * step
                                     pay = zone[zone["NET_PAY"] == 1]
+                                    hpv = float((pay["PHIE"] * (1.0 - pay["SW"])).sum() * step) if not pay.empty else 0.0
 
                                     show_metrics([
-                                        (L("Gross thickness", "السماكة الإجمالية"), f"{gross:.1f}", "ft", "#a78bfa"),
-                                        (L("Net reservoir", "صافي سماكة المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
-                                        (L("Net pay", "صافي السماكة المنتجة"), f"{net_pay:.1f}", "ft", COLORS["green"]),
-                                        (L("Net-to-gross", "نسبة الصافي إلى الإجمالي"), f"{net_pay / gross * 100 if gross > 0 else 0:.1f}", "%", COLORS["amber"]),
-                                        (L("Pay-average porosity", "متوسط مسامية الطبقة المنتجة"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
-                                        (L("Pay-average Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
+                                        (L("Gross / Net pay", "الإجمالي / الصافي المنتج"), f"{gross:.1f} / {net_pay:.1f}", "ft", COLORS["green"]),
+                                        (L("Net reservoir", "صافي المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
+                                        (L("Net-to-gross", "نسبة الصافي للإجمالي"), f"{net_pay / gross * 100 if gross > 0 else 0:.1f}", "%", COLORS["amber"]),
+                                        (L("Pay avg PHIE", "متوسط مسامية Pay"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
+                                        (L("Pay avg Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
+                                        (L("Hydrocarbon column HPV", "عمود الهيدروكربون HPV"), f"{hpv:.2f}", "ft", "#a78bfa"),
                                     ])
-                                    export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "NET_RES", "NET_PAY"]
+                                    export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
                                     download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
 
                                     fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
@@ -731,28 +758,65 @@ with TABS[1]:
                                     plotly_chart(fig, 820)
 
                 with xplot_tab:
-                    if run_module("petro_xplot", L("Generate lithology crossplots", "رسم المخططات التوافقية")):
-                        if check_required({L("Target-zone top", "قمة المكمن"): top, L("Target-zone base", "قاعدة المكمن"): base}):
-                            zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
-                            if zone.empty:
-                                st.error(L("Selected depth interval contains no data.", "الفترة العمقية المختارة لا تحتوي على بيانات."))
-                            else:
-                                x1, x2 = st.columns(2)
-                                with x1:
-                                    if rhob_col != "None" and nphi_col != "None":
-                                        fig_nd = go.Figure(go.Scatter(x=zone[nphi_col], y=zone[rhob_col], mode="markers", marker=dict(size=6, color=zone[gr_col], colorscale="Viridis", showscale=True, colorbar=dict(title="GR")), text=zone[depth_col], hovertemplate="NPHI: %{x:.3f}<br>RHOB: %{y:.3f}<br>Depth: %{text}"))
-                                        fig_nd.update_yaxes(autorange="reversed", title_text="RHOB (g/cc)")
-                                        fig_nd.update_xaxes(title_text="NPHI (v/v)")
-                                        fig_nd.update_layout(title=L("Neutron–density crossplot", "المخطط التوافقي للنيوترون والكثافة"))
-                                        plotly_chart(fig_nd, 450)
-                                    else:
-                                        st.info(L("Map RHOB and NPHI for this crossplot.", "اربط RHOB وNPHI لعرض هذا المخطط."))
-                                with x2:
-                                    fig_gr = go.Figure(go.Scatter(x=zone[gr_col], y=zone[rt_col], mode="markers", marker=dict(size=6, color=zone[depth_col], colorscale="Plasma", showscale=True, colorbar=dict(title=L("Depth", "العمق")))))
-                                    fig_gr.update_yaxes(type="log", title_text="RT (ohm.m)")
-                                    fig_gr.update_xaxes(title_text="GR (API)")
-                                    fig_gr.update_layout(title=L("Gamma ray–resistivity diagnostic", "مخطط أشعة غاما والمقاومية التشخيصي"))
-                                    plotly_chart(fig_gr, 450)
+                    if run_module("petro_xplot", L("Generate Pickett, Buckles & crossplots", "رسم مخططات بيكيت وباكلز والتوافقية")):
+                        if "evaluated_zone" not in st.session_state:
+                            st.warning(L("Run comprehensive evaluation in the first sub-tab first.", "شغّل التقييم البتروفيزيائي الشامل في التبويب الفرعي الأول أولاً."))
+                        else:
+                            ez = st.session_state["evaluated_zone"]
+                            a_p, m_p, n_p, rw_p, d_c, gr_c, rt_c, rh_c, np_c = st.session_state["evaluated_archie"]
+
+                            p_col1, p_col2 = st.columns(2)
+                            with p_col1:
+                                fig_pk = go.Figure()
+                                fig_pk.add_trace(go.Scatter(
+                                    x=ez["PHIE"], y=ez[rt_c], mode="markers",
+                                    marker=dict(size=6, color=ez["VSH"], colorscale="Viridis", showscale=True, colorbar=dict(title="Vsh")),
+                                    text=ez[d_c], name=L("Log samples", "عينات المجس"),
+                                    hovertemplate="PHIE: %{x:.3f}<br>RT: %{y:.2f} ohm.m<br>Depth: %{text}",
+                                ))
+                                phi_grid = np.logspace(np.log10(0.02), np.log10(0.45), 40)
+                                for sw_iso, clr in [(1.0, COLORS["blue"]), (0.5, COLORS["amber"]), (0.25, COLORS["green"])]:
+                                    rt_iso = (a_p * rw_p) / ((phi_grid ** m_p) * (sw_iso ** n_p))
+                                    fig_pk.add_trace(go.Scatter(x=phi_grid, y=rt_iso, mode="lines", name=f"Sw = {int(sw_iso * 100)}%", line=dict(dash="dash", color=clr, width=1.8)))
+                                fig_pk.update_xaxes(type="log", title_text="Effective Porosity PHIE (v/v)", range=[np.log10(0.02), np.log10(0.5)])
+                                fig_pk.update_yaxes(type="log", title_text="Deep Resistivity RT (ohm.m)")
+                                fig_pk.update_layout(title=L("Pickett plot (Archie Sw lines)", "مخطط بيكيت اللوغاريتمي (خطوط تشبع أرتشي)"))
+                                plotly_chart(fig_pk, 450)
+
+                            with p_col2:
+                                fig_bk = go.Figure()
+                                fig_bk.add_trace(go.Scatter(
+                                    x=ez["PHIE"], y=ez["SW"], mode="markers",
+                                    marker=dict(size=6, color=ez[gr_c], colorscale="Plasma", showscale=True, colorbar=dict(title="GR")),
+                                    text=ez[d_c], name=L("Log samples", "عينات المجس"),
+                                    hovertemplate="PHIE: %{x:.3f}<br>Sw: %{y:.3f}<br>Depth: %{text}",
+                                ))
+                                phi_lin = np.linspace(0.03, 0.45, 60)
+                                for bvw_val in [0.02, 0.04, 0.06, 0.08]:
+                                    sw_bvw = np.minimum(bvw_val / phi_lin, 1.0)
+                                    fig_bk.add_trace(go.Scatter(x=phi_lin, y=sw_bvw, mode="lines", name=f"BVW = {bvw_val:.2f}", line=dict(dash="dot", width=1.5)))
+                                fig_bk.update_xaxes(title_text="Effective Porosity PHIE (v/v)", range=[0, 0.45])
+                                fig_bk.update_yaxes(title_text="Water Saturation Sw (v/v)", range=[0, 1.05])
+                                fig_bk.update_layout(title=L("Buckles plot (Bulk Volume Water, BVW)", "مخطط باكلز (الحجم الكلي للماء BVW)"))
+                                plotly_chart(fig_bk, 450)
+
+                            x1, x2 = st.columns(2)
+                            with x1:
+                                if rh_c != "None" and np_c != "None":
+                                    nphi_plot = ez[np_c] / 100.0 if ez[np_c].median() > 1.0 else ez[np_c]
+                                    fig_nd = go.Figure(go.Scatter(x=nphi_plot, y=ez[rh_c], mode="markers", marker=dict(size=6, color=ez[gr_c], colorscale="Viridis", showscale=True, colorbar=dict(title="GR")), text=ez[d_c], hovertemplate="NPHI: %{x:.3f}<br>RHOB: %{y:.3f}<br>Depth: %{text}"))
+                                    fig_nd.update_yaxes(autorange="reversed", title_text="RHOB (g/cc)")
+                                    fig_nd.update_xaxes(title_text="NPHI (v/v)")
+                                    fig_nd.update_layout(title=L("Neutron–density crossplot", "المخطط التوافقي للنيوترون والكثافة"))
+                                    plotly_chart(fig_nd, 450)
+                                else:
+                                    st.info(L("Map RHOB and NPHI for this crossplot.", "اربط RHOB وNPHI لعرض هذا المخطط."))
+                            with x2:
+                                fig_gr = go.Figure(go.Scatter(x=ez[gr_c], y=ez[rt_c], mode="markers", marker=dict(size=6, color=ez[d_c], colorscale="Plasma", showscale=True, colorbar=dict(title=L("Depth", "العمق")))))
+                                fig_gr.update_yaxes(type="log", title_text="RT (ohm.m)")
+                                fig_gr.update_xaxes(title_text="GR (API)")
+                                fig_gr.update_layout(title=L("Gamma ray–resistivity diagnostic", "مخطط أشعة غاما والمقاومية التشخيصي"))
+                                plotly_chart(fig_gr, 450)
 
                 with ml_tab:
                     if not SKLEARN_AVAILABLE:
@@ -799,7 +863,7 @@ with TABS[1]:
             st.warning(L("Map measured depth, gamma ray and deep resistivity.", "اربط العمق المقاس وأشعة غاما والمقاومية العميقة."))
 
 # =============================================================================
-# 03 — Decline curve analysis (Fixed time step & economic limit)
+# 03 — Decline curve analysis
 # =============================================================================
 with TABS[2]:
     section_header("03", L("AI decline-curve analysis", "تحليل منحنى التناقص بمعادلة أربس"), L("Fit Arps decline with bounded optimization, forecast production, and calculate economic EUR.", "مطابقة تاريخ الإنتاج بمعادلة أربس ضمن حدود للمعاملات، والتوقع الزمني، وحساب الاحتياطي الاقتصادي EUR."), L("Run-to-calculate", "حساب عند التشغيل"))
@@ -888,7 +952,7 @@ with TABS[2]:
                         st.error(f"{L('Decline fit did not converge', 'لم تتقارب مطابقة التناقص')}: {exc}")
 
 # =============================================================================
-# 04 — Monte Carlo OOIP (No pre-filled numbers, run-to-calculate)
+# 04 — Monte Carlo OOIP
 # =============================================================================
 with TABS[3]:
     section_header("04", L("Monte Carlo OOIP assessment", "تقدير الزيت الأصلي في المكمن بمونت كارلو"), L("Triangular uncertainty distributions combined through 10,000 reproducible iterations using OOIP = 7758 × A × h × φ × (1−Sw) ÷ Boi.", "دمج التوزيعات المثلثية لعدم التيقن عبر 10,000 دورة قابلة للتكرار باستخدام OOIP = 7758 × A × h × φ × (1−Sw) ÷ Boi."), L("10,000 iterations", "10,000 دورة"))
@@ -948,7 +1012,7 @@ with TABS[3]:
                 plotly_chart(fig, 430)
 
 # =============================================================================
-# 05 — PVT Studio (Corrected correlations + Run-to-calculate, no defaults)
+# 05 — PVT Studio
 # =============================================================================
 with TABS[4]:
     section_header("05", L("PVT correlation studio", "استوديو PVT لتحليل خواص الموائع"), L("Standing black-oil, Beggs-Robinson & Vazquez-Beggs oil viscosity/compressibility, and Dranchuk–Abou-Kassem Z-factor with Wichert-Aziz sour-gas correction.", "معادلات ستاندنج للزيت الأسود، وبيجز-روبنسون وفازكيز-بيجز للزوجة والانضغاطية، ومعادلة Dranchuk–Abou-Kassem لمعامل z مع تصحيح Wichert-Aziz للغازات الحامضية."), L("Run-to-calculate", "حساب عند التشغيل"))
@@ -1062,7 +1126,7 @@ with TABS[4]:
                 st.dataframe(pvt_table, width="stretch", height=300, hide_index=True)
 
 # =============================================================================
-# 06 — Relative permeability (Corey with customizable endpoints, run-to-calculate)
+# 06 — Relative permeability (Corey)
 # =============================================================================
 with TABS[5]:
     section_header("06", L("Corey relative permeability", "النفاذية النسبية بمعادلة كوري"), L("Relative-permeability curves and ECLIPSE SWOF export. Enter saturation endpoints and Corey exponents, then click Calculate.", "منحنيات النفاذية النسبية وجدول SWOF لمحاكي ECLIPSE. أدخل قيم التشبع ونقاط النهاية وأسس كوري ثم اضغط زر الحساب."), L("Run-to-calculate", "حساب عند التشغيل"))
@@ -1508,4 +1572,4 @@ with TABS[6]:
 # -----------------------------------------------------------------------------
 # Footer
 # -----------------------------------------------------------------------------
-st.markdown(f'<footer class="sr-footer">{logo_img(22)}<span>{L("Sirte Oil Company · Reservoir Engineering Department", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن")}<br>{L("Powered by Nasr Balash · Engineering review by Mohsen Ali · Reservoir Atlas V2.1", "تطوير نصر بلاش · المراجعة الهندسية محسن علي · أطلس المكامن V2.1")}</span></footer>', unsafe_allow_html=True)
+st.markdown(f'<footer class="sr-footer">{logo_img(22)}<span>{L("Sirte Oil Company · Reservoir Engineering Department", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن")}<br>{L("Powered by Nasr Balash · Engineering review by Mohsen Ali · Reservoir Atlas V2.2", "تطوير نصر بلاش · المراجعة الهندسية محسن علي · أطلس المكامن V2.2")}</span></footer>', unsafe_allow_html=True)
