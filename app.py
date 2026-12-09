@@ -1022,6 +1022,49 @@ with TABS[1]:
                                 export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
                                 download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
 
+                                # --- Auto Perforation Interval Recommender ---
+                                subsection(L("Recommended perforation intervals (auto-detected)", "فترات التثقيب المقترحة تلقائياً (Perforation Intervals)"))
+                                min_perf_ft = 2.0  # Minimum continuous thickness (ft)
+                                pay_flag = zone["NET_PAY"].values
+                                depths = zone[depth_col].values
+
+                                intervals = []
+                                in_pay = False
+                                start_idx = 0
+                                for idx in range(len(pay_flag)):
+                                    if pay_flag[idx] == 1 and not in_pay:
+                                        in_pay = True
+                                        start_idx = idx
+                                    elif (pay_flag[idx] == 0 or idx == len(pay_flag) - 1) and in_pay:
+                                        end_idx = idx if pay_flag[idx] == 1 else idx - 1
+                                        in_pay = False
+                                        seg = zone.iloc[start_idx : end_idx + 1]
+                                        thick_ft = float(depths[end_idx] - depths[start_idx]) + step
+                                        if thick_ft >= min_perf_ft:
+                                            seg_hpv = float((seg["PHIE"] * (1.0 - seg["SW"])).sum() * step)
+                                            intervals.append({
+                                                "Top (ft)": round(float(depths[start_idx]), 1),
+                                                "Base (ft)": round(float(depths[end_idx]), 1),
+                                                "Net Pay (ft)": round(thick_ft, 1),
+                                                "Avg PHIE (%)": round(float(seg["PHIE"].mean() * 100), 1),
+                                                "Avg Sw (%)": round(float(seg["SW"].mean() * 100), 1),
+                                                "Avg Vsh (%)": round(float(seg["VSH"].mean() * 100), 1),
+                                                "HPV (ft)": round(seg_hpv, 2),
+                                            })
+
+                                if intervals:
+                                    perf_df = pd.DataFrame(intervals).sort_values("HPV (ft)", ascending=False).reset_index(drop=True)
+                                    perf_df.insert(0, "Rank", range(1, len(perf_df) + 1))
+                                    st.dataframe(perf_df, width="stretch", hide_index=True)
+                                    download_csv(
+                                        L("Export perforation intervals (CSV)", "تصدير جدول فترات التثقيب (CSV)"),
+                                        perf_df,
+                                        f"Perforation_Intervals_{well_name or 'Well'}.csv",
+                                        "perf_export",
+                                    )
+                                else:
+                                    st.info(L(f"No continuous pay interval ≥ {min_perf_ft:.1f} ft met the current cut-offs.", f"لا توجد فترة منتجة متصلة بسماكة ≥ {min_perf_ft:.1f} قدم تحقق الحدود الحالية."))
+                                    
                                 fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
                                 fig.add_trace(go.Scatter(x=zone[gr_col], y=zone[depth_col], name="GR", line=dict(color=COLORS["green"], width=1.3)), row=1, col=1)
                                 fig.add_trace(go.Scatter(x=zone["VSH"], y=zone[depth_col], name="VSH", fill="tozerox", line=dict(color=COLORS["amber"], width=1.3)), row=1, col=2)
