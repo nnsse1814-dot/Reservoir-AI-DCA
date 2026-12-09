@@ -426,7 +426,15 @@ def perform_data_qc(df: pd.DataFrame, date_col: str, hrs_col: str, oil_col: str,
     for col in [hrs_col, oil_col, water_col, gas_col]:
         df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
     df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
-    df = df.dropna(subset=[date_col]).sort_values(date_col).set_index(date_col, drop=False)
+    df = df.dropna(subset=[date_col])
+
+    # تصحيح السنوات ذات الرقمين (مثل 61-75) التي تُقرأ تلقائياً كـ 2061-2075
+    current_year = pd.Timestamp.now().year
+    future_mask = df[date_col].dt.year > current_year
+    if future_mask.any():
+        df.loc[future_mask, date_col] = df.loc[future_mask, date_col] - pd.DateOffset(years=100)
+
+    df = df.sort_values(date_col).set_index(date_col, drop=False)
     total_days = len(df)
     df["shut_in"] = df[hrs_col] == 0
     df["partial_lt_min"] = (df[hrs_col] > 0) & (df[hrs_col] < min_hrs)
@@ -436,7 +444,6 @@ def perform_data_qc(df: pd.DataFrame, date_col: str, hrs_col: str, oil_col: str,
     valid = df[valid_mask].copy()
     audit = {"total": total_days, "shut": int(df["shut_in"].sum()), "partial": int(df["partial_lt_min"].sum()), "negative": int(df["neg_volume"].sum()), "over24": int(df["hrs_gt_24"].sum()), "valid": len(valid)}
     return valid, audit
-
 
 def calculate_surveillance_metrics(df: pd.DataFrame, hrs_col: str, oil_col: str, water_col: str, gas_col: str):
     p = df.copy()
