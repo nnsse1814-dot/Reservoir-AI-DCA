@@ -1361,16 +1361,21 @@ with TABS[2]:
                                     if p_ab_est is not None:
                                         st.caption(L("Note: Abandonment pressure is a linear P vs. Np depletion estimate from your pressure column (not a full material-balance simulation).", "ملاحظة: الضغط التقديري عند الإغلاق مبني على اتجاه خطي بين الضغط والإنتاج التراكمي من ملفك وليس محاكاة موازنة حجمية كاملة."))
 
-                                    fig = go.Figure()
+                                  fig = go.Figure()
                                     fig.add_trace(go.Scatter(x=hist["__dt"], y=hist["__qo"], mode="markers", name=L("Full history", "كامل التاريخ"), marker=dict(color="#8494aa", size=5, opacity=0.45)))
                                     fig.add_trace(go.Scatter(x=fit_df["__dt"], y=fit_df["__qo"], mode="markers", name=L("Selected fit window", "نافذة التطابق المختارة"), marker=dict(color=COLORS["green"], size=6)))
                                     fit_curve_q = arps_equation(t_fit_m, qi_opt, b_opt, di_opt)
                                     fig.add_trace(go.Scatter(x=fit_df["__dt"], y=fit_curve_q, mode="lines", name=L("Arps match", "مطابقة أربس"), line=dict(color=COLORS["amber"], width=2.5, dash="dash")))
                                     fig.add_trace(go.Scatter(x=fut_dates[: stop_idx + 1], y=q_fut[: stop_idx + 1], mode="lines", name=L("Economic forecast", "التوقع الاقتصادي"), line=dict(color=COLORS["blue"], width=3)))
-                                    fig.add_hline(y=dca_econ_input, line_dash="dot", line_color=COLORS["rose"], annotation_text=L("Economic limit", "الحد الاقتصادي"))
+                                    fig.add_trace(go.Scatter(x=[hist["__dt"].iloc[0], ab_date_dt], y=[dca_econ_input, dca_econ_input], mode="lines", name=f"{L('Economic limit', 'الحد الاقتصادي')} ({dca_econ_input:,.0f})", line=dict(color=COLORS["rose"], dash="dot", width=2)))
                                     fig.add_shape(type="line", x0=ab_iso, x1=ab_iso, y0=0, y1=1, yref="paper", line=dict(color=COLORS["rose"], dash="dash", width=1.6))
                                     fig.update_xaxes(title_text=L("Calendar date", "التاريخ"))
-                                    fig.update_yaxes(type="log" if scale == scale_opts[0] else "linear", title_text="Oil Rate (STB/D)")
+                                    y_max_val = max(float(hist["__qo"].max()), float(np.max(q_fut[: stop_idx + 1])), float(dca_econ_input)) * 1.3
+                                    y_min_val = max(min(float(hist["__qo"].quantile(0.02)), float(dca_econ_input)) * 0.5, 1.0)
+                                    if scale == scale_opts[0]:
+                                        fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", range=[np.log10(y_min_val), np.log10(y_max_val)])
+                                    else:
+                                        fig.update_yaxes(type="linear", title_text="Oil Rate (STB/D)", range=[0, y_max_val])
                                     fig.update_layout(title=L("History match & calendar-date production forecast", "مطابقة تاريخ الإنتاج والتوقع الزمني بالتواريخ الحقيقية"))
                                     plotly_chart(fig, 480)
 
