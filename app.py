@@ -49,8 +49,10 @@ st.session_state.setdefault("language", "English")
 st.session_state.setdefault("theme", "Dark")
 st.session_state.setdefault("production_df", None)
 st.session_state.setdefault("production_name", "")
+st.session_state.setdefault("prod_file_sig", "")
 st.session_state.setdefault("log_df", None)
 st.session_state.setdefault("log_name", "")
+st.session_state.setdefault("log_file_sig", "")
 
 with st.sidebar:
     st.markdown('<div class="settings-label">INTERFACE / الواجهة</div>', unsafe_allow_html=True)
@@ -166,8 +168,6 @@ h1,h2,h3,h4 {{ letter-spacing:-.025em; }}
 .empty {{ padding:38px 24px;margin:18px 0;text-align:center;background:radial-gradient(ellipse 55% 70% at 50% 0%,rgba(91,140,255,.08),transparent),var(--surface);border:1px dashed var(--border);border-radius:15px; }}
 .empty h3 {{ font-size:18px;margin:8px 0; }}
 .empty p {{ color:var(--muted);font-size:11px;line-height:1.8;max-width:600px;margin:0 auto; }}
-.upload-help {{ color:var(--muted);font-size:9px;line-height:1.7; }}
-.run-hint {{ color:var(--muted);font-size:9px;margin:7px 0 12px; }}
 [data-testid="stPlotlyChart"] {{ padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden; }}
 [data-testid="stDataFrame"],[data-testid="stTable"] {{ border:1px solid var(--border);border-radius:11px;overflow:hidden; }}
 [data-testid="stFileUploaderDropzone"] {{ background:var(--input);border:1px dashed var(--border);border-radius:11px;padding:17px 12px; }}
@@ -181,8 +181,12 @@ h1,h2,h3,h4 {{ letter-spacing:-.025em; }}
 .stTabs [role="tab"] {{ height:auto;padding:10px 13px;color:var(--muted);border:0;border-radius:8px;font-size:10px;font-weight:600;white-space:nowrap; }}
 .stTabs [role="tab"][aria-selected="true"] {{ color:var(--text);background:rgba(91,140,255,.15);box-shadow:inset 0 0 0 1px rgba(121,165,255,.2); }}
 .stTabs [role="tablist"] [data-baseweb="tab-highlight"],.stTabs [role="tablist"] [data-baseweb="tab-border"] {{ display:none; }}
-.sr-footer {{ display:flex;align-items:center;justify-content:center;gap:9px;margin-top:35px;padding:24px 8px;color:var(--muted);border-top:1px solid var(--border);font-size:9px;text-align:center; }}
-.sr-footer img {{ width:22px;height:22px;object-fit:contain; }}
+.sr-footer {{ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin-top:40px;padding:28px 12px 18px;border-top:1px solid var(--border);text-align:center; }}
+.sr-footer-author {{ font-size:15px;font-weight:700;color:var(--text);letter-spacing:.02em; }}
+.sr-footer-author span {{ color:var(--blue);font-weight:800;font-size:16px; }}
+.sr-footer-org {{ display:flex;align-items:center;justify-content:center;gap:8px;font-size:11px;color:var(--soft);font-weight:500; }}
+.sr-footer-org img {{ width:22px;height:22px;object-fit:contain; }}
+.sr-footer-review {{ font-size:10px;color:var(--muted);opacity:.78;margin-top:2px; }}
 [data-testid="stAlert"] {{ background:var(--surface);border:1px solid var(--border);border-radius:10px; }}
 ::-webkit-scrollbar {{ width:8px;height:8px; }}
 ::-webkit-scrollbar-thumb {{ background:var(--border);border-radius:10px; }}
@@ -299,26 +303,10 @@ def dranchuk_abou_kassem_z(p_pr: float, t_pr: float) -> float:
     return float(np.clip(z, 0.05, 5.0))
 
 
-def gas_pseudocritical_sutton_wa(yg: float, co2_pct: float = 0.0, n2_pct: float = 0.0, h2s_ppm: float = 0.0) -> tuple[float, float]:
-    """Sutton (1985) pseudocritical properties with Wichert-Aziz (1972) sour-gas & N2 adjustments."""
+def gas_pseudocritical_sutton(yg: float) -> tuple[float, float]:
+    """Sutton (1985) gas pseudocritical pressure (psia) and temperature (°R)."""
     p_pc = 756.8 - 131.0 * yg - 3.6 * (yg ** 2)
     t_pc = 169.2 + 349.5 * yg - 74.0 * (yg ** 2)
-
-    y_co2 = max(co2_pct, 0.0) / 100.0
-    y_n2 = max(n2_pct, 0.0) / 100.0
-    y_h2s = max(h2s_ppm, 0.0) / 1e6
-
-    if y_n2 > 0:
-        p_pc -= 170.0 * y_n2
-        t_pc -= 80.0 * y_n2
-
-    a_sour = y_co2 + y_h2s
-    b_h2s = y_h2s
-    if a_sour > 0:
-        eps = 120.0 * (a_sour ** 0.9 - a_sour ** 1.6) + 15.0 * (b_h2s ** 0.5 - b_h2s ** 4)
-        t_pc_corr = max(t_pc - eps, 100.0)
-        p_pc_corr = (p_pc * t_pc_corr) / (t_pc + b_h2s * (1.0 - b_h2s) * eps)
-        return float(p_pc_corr), float(t_pc_corr)
     return float(p_pc), float(t_pc)
 
 
@@ -328,6 +316,125 @@ def arps_equation(t, qi, b, di):
     if b < 1e-4:
         return qi * np.exp(-di * t_arr)
     return qi / ((1.0 + b * di * t_arr) ** (1.0 / b))
+
+
+def fix_two_digit_years(date_series: pd.Series) -> pd.Series:
+    """Fix 2-digit historical years (e.g. 1961–1975) parsed by pandas as 2061–2075."""
+    current_year = pd.Timestamp.now().year
+    future_mask = date_series.dt.year > current_year
+    if future_mask.any():
+        date_series = date_series.copy()
+        date_series.loc[future_mask] = date_series.loc[future_mask] - pd.DateOffset(years=100)
+    return date_series
+
+
+# -----------------------------------------------------------------------------
+# Smart curve & column matching + Auto-fill on LAS/Production upload
+# -----------------------------------------------------------------------------
+
+def match_column(columns: list[str], exact_list: list[str], partial_list: list[str], fallback_first: bool = False) -> str:
+    lower_map = {str(c).strip().lower(): str(c) for c in columns}
+    for pat in exact_list:
+        if pat in lower_map:
+            return lower_map[pat]
+    for c in columns:
+        low = str(c).strip().lower()
+        if any(pat in low for pat in partial_list):
+            return str(c)
+    return str(columns[0]) if (fallback_first and columns) else "None"
+
+
+def auto_populate_prod_state(df: pd.DataFrame) -> None:
+    cols = [str(c) for c in df.columns]
+    date_c = match_column(cols, ["date", "time", "prod_date", "month"], ["date", "time", "month", "year"])
+    hrs_c = match_column(cols, ["on-stream hrs", "hours", "hrs", "uptime", "on_stream"], ["hour", "hrs", "on_stream", "uptime"])
+    oil_c = match_column(cols, ["oil", "qo", "oil rate", "oil_rate", "oil rate (stb/d)"], ["oil", "qo", "stb", "prod"])
+    wat_c = match_column(cols, ["water", "qw", "water rate", "water_rate"], ["water", "qw", "wat"])
+    gas_c = match_column(cols, ["gas", "qg", "gas rate", "gas_rate"], ["gas", "qg", "mcf", "mscf"])
+
+    st.session_state["qc_date"] = date_c
+    st.session_state["qc_hours"] = hrs_c
+    st.session_state["qc_oil"] = oil_c
+    st.session_state["qc_water"] = wat_c
+    st.session_state["qc_gas"] = gas_c
+    st.session_state["dca_time"] = date_c if date_c != "None" else (cols[0] if cols else "")
+    st.session_state["dca_rate"] = oil_c if oil_c != "None" else (cols[-1] if cols else "")
+    st.session_state["ran_qc"] = False
+    st.session_state["ran_dca"] = False
+
+
+def auto_populate_petro_state(df: pd.DataFrame) -> None:
+    """Auto-detect LAS/log curves, depth interval, porosity method & baseline parameters."""
+    cols = [str(c) for c in df.columns]
+    depth_c = match_column(cols, ["dept", "depth", "md", "tvd", "tvdss", "index"], ["dept", "depth", "md"], fallback_first=True)
+    gr_c = match_column(cols, ["gr", "sgr", "cgr", "gapi", "grc", "gr_edtc", "gamma"], ["gr", "gamma"])
+    rt_c = match_column(cols, ["rt", "ild", "lld", "rd", "rdep", "at90", "af90", "m2rx", "resd", "hdrs", "res"], ["rt", "lld", "ild", "rdep", "res", "deep"])
+    rhob_c = match_column(cols, ["rhob", "rhoz", "zden", "den", "bd", "denb"], ["rhob", "rhoz", "zden", "den"])
+    nphi_c = match_column(cols, ["nphi", "tnph", "npor", "cnl", "cnc", "neu", "phin"], ["nphi", "tnph", "npor", "neu", "cnl"])
+    dt_c = match_column(cols, ["dt", "dtc", "dtco", "ac", "sonic", "dt4p"], ["dt", "sonic", "ac"])
+
+    st.session_state["p_depth"] = depth_c
+    st.session_state["p_gr"] = gr_c
+    st.session_state["p_rt"] = rt_c
+    st.session_state["p_rhob"] = rhob_c
+    st.session_state["p_nphi"] = nphi_c
+    st.session_state["p_dt"] = dt_c
+
+    # Inspect live numeric log values for depth range & lithology hint
+    tmp = df.copy()
+    tmp.columns = cols
+    tmp.replace([-999.25, -999, -9999], np.nan, inplace=True)
+    d_vals = pd.to_numeric(tmp[depth_c], errors="coerce").dropna() if depth_c != "None" else pd.Series(dtype=float)
+
+    has_rhob = rhob_c != "None" and pd.to_numeric(tmp[rhob_c], errors="coerce").notna().sum() > 5
+    has_nphi = nphi_c != "None" and pd.to_numeric(tmp[nphi_c], errors="coerce").notna().sum() > 5
+    has_dt = dt_c != "None" and pd.to_numeric(tmp[dt_c], errors="coerce").notna().sum() > 5
+
+    # Choose best porosity method automatically from available curves
+    if has_rhob and has_nphi:
+        st.session_state["p_por_m"] = "Neutron-Density (RMS)"
+    elif has_rhob:
+        st.session_state["p_por_m"] = "Density"
+    elif has_dt:
+        st.session_state["p_por_m"] = "Sonic (Wyllie)"
+    else:
+        st.session_state["p_por_m"] = "Density"
+
+    # Estimate matrix density (2.71 Limestone vs 2.65 Sandstone) from live RHOB if available
+    rho_ma_est = 2.65
+    if has_rhob:
+        rhob_s = pd.to_numeric(tmp[rhob_c], errors="coerce")
+        if gr_c != "None":
+            gr_s = pd.to_numeric(tmp[gr_c], errors="coerce")
+            clean_mask = gr_s <= gr_s.quantile(0.35)
+            med_rho = float(rhob_s[clean_mask].median()) if clean_mask.any() else float(rhob_s.median())
+        else:
+            med_rho = float(rhob_s.median())
+        if 2.67 <= med_rho <= 2.82:
+            rho_ma_est = 2.71
+
+    st.session_state["p_vsh_m"] = "Larionov (Tertiary)"
+    st.session_state["p_rhoma"] = rho_ma_est
+    st.session_state["p_rhofl"] = 1.00
+    st.session_state["p_rw"] = 0.050
+    st.session_state["p_a"] = 1.0
+    st.session_state["p_m"] = 2.0
+    st.session_state["p_n"] = 2.0
+    st.session_state["p_vsh_cut"] = 0.40
+    st.session_state["p_por_cut"] = 0.10
+    st.session_state["p_sw_cut"] = 0.50
+
+    if not d_vals.empty:
+        st.session_state["p_top"] = round(float(d_vals.min()), 2)
+        st.session_state["p_base"] = round(float(d_vals.max()), 2)
+    else:
+        st.session_state["p_top"] = 0.0
+        st.session_state["p_base"] = 100.0
+
+    st.session_state.pop("evaluated_zone", None)
+    st.session_state.pop("evaluated_archie", None)
+    st.session_state["ran_petro_eval"] = False
+    st.session_state["ran_petro_xplot"] = False
 
 
 # -----------------------------------------------------------------------------
@@ -385,14 +492,18 @@ def production_upload(key: str) -> None:
     with left:
         file = st.file_uploader(L("Upload production file (OFM)", "تحميل ملف بيانات الإنتاج (OFM)"), type=["csv", "xlsx", "xls"], key=key)
         if file is not None:
-            data = smart_read_ofm(file)
-            if data is not None and not data.empty:
-                st.session_state.production_df = data
-                st.session_state.production_name = file.name
+            sig = f"{file.name}_{file.size}"
+            if st.session_state.prod_file_sig != sig:
+                data = smart_read_ofm(file)
+                if data is not None and not data.empty:
+                    st.session_state.production_df = data
+                    st.session_state.production_name = file.name
+                    st.session_state.prod_file_sig = sig
+                    auto_populate_prod_state(data)
     with right:
         template = pd.DataFrame({"Date": ["2026-01-01", "2026-01-02"], "On-Stream Hrs": [24, 24], "Oil Rate (STB/D)": [1500, 1485.5], "Water Rate (STB/D)": [200, 210], "Gas Rate (Mscf/D)": [500, 495]})
         download_csv(L("Download production template", "تنزيل قالب الإنتاج"), template, "Production_Template.csv", f"template_{key}")
-        st.caption(L("CSV, XLSX, XLS · data remains in your Streamlit session", "CSV وXLSX وXLS · تبقى البيانات في جلسة Streamlit"))
+        st.caption(L("CSV, XLSX, XLS · columns auto-detected on upload", "CSV وXLSX وXLS · يتم التعرف على الأعمدة تلقائياً"))
 
 
 def log_upload(key: str) -> None:
@@ -400,28 +511,22 @@ def log_upload(key: str) -> None:
     with left:
         file = st.file_uploader(L("Upload well log (LAS, CSV, Excel)", "تحميل المجس البئري (LAS أو CSV أو Excel)"), type=["las", "csv", "xlsx", "xls"], key=key)
         if file is not None:
-            data = read_log_data(file)
-            if data is not None and not data.empty:
-                if st.session_state.log_name != file.name:
-                    st.session_state.pop("evaluated_zone", None)
-                    st.session_state.pop("evaluated_archie", None)
-                st.session_state.log_df = data
-                st.session_state.log_name = file.name
+            sig = f"{file.name}_{file.size}"
+            if st.session_state.log_file_sig != sig:
+                data = read_log_data(file)
+                if data is not None and not data.empty:
+                    st.session_state.log_df = data
+                    st.session_state.log_name = file.name
+                    st.session_state.log_file_sig = sig
+                    auto_populate_petro_state(data)
     with right:
         template = pd.DataFrame({"DEPTH": [3000, 3000.5], "GR": [45.2, 46.1], "RT": [10.5, 11.2], "RHOB": [2.25, 2.26], "NPHI": [.15, .14], "DT": [72, 71.5]})
         download_csv(L("Download log template", "تنزيل قالب المجس"), template, "WellLog_Template.csv", f"template_{key}")
-        st.caption(L("Standard curves are mapped automatically", "يتم ربط المنحنيات القياسية تلقائيًا"))
-
-
-def auto_index(columns: list[str], patterns: list[str]) -> int:
-    for index, column in enumerate(columns):
-        if any(pattern in str(column).lower() for pattern in patterns):
-            return index + 1
-    return 0
+        st.caption(L("Curves, depth zone & parameters auto-filled on upload", "تعبئة المنحنيات والعمق والمعاملات تلقائياً عند الرفع"))
 
 
 # -----------------------------------------------------------------------------
-# Production QC and surveillance (with 2-digit century fix)
+# Production QC and surveillance
 # -----------------------------------------------------------------------------
 
 def hampel_filter(series: pd.Series, window: int = 15, k: float = 4.0) -> pd.Series:
@@ -438,13 +543,7 @@ def perform_data_qc(df: pd.DataFrame, date_col: str, hrs_col: str, oil_col: str,
         df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
     df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
     df = df.dropna(subset=[date_col])
-
-    # Fix 2-digit years (e.g. 1961–1975) parsed by pandas as 2061–2075
-    current_year = pd.Timestamp.now().year
-    future_mask = df[date_col].dt.year > current_year
-    if future_mask.any():
-        df.loc[future_mask, date_col] = df.loc[future_mask, date_col] - pd.DateOffset(years=100)
-
+    df[date_col] = fix_two_digit_years(df[date_col])
     df = df.sort_values(date_col).set_index(date_col, drop=False)
     total_days = len(df)
     df["shut_in"] = df[hrs_col] == 0
@@ -504,25 +603,16 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame) -> go.Figure:
 
 
 # -----------------------------------------------------------------------------
-# Sidebar project data (No pre-filled numbers, calculate on click)
+# Sidebar project data (Clean — Economics removed)
 # -----------------------------------------------------------------------------
-st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.2", "أطلس سرت للمكامن · V2.2")}</span></div></div>', unsafe_allow_html=True)
+st.sidebar.markdown(f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(38)}</div><div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.3", "أطلس سرت للمكامن · V2.3")}</span></div></div>', unsafe_allow_html=True)
 with st.sidebar.expander(L("01  Project setup", "01  إعداد المشروع"), expanded=True):
     field_name = st.text_input(L("Field name", "اسم الحقل"), placeholder=L("e.g. El-Khair Field", "مثال: حقل الخير"))
     well_name = st.text_input(L("Well name", "اسم البئر"), placeholder=L("e.g. A7H-LP3D", "مثال: A7H-LP3D"))
 
-economic_limit: float | None = None
-with st.sidebar.expander(L("02  Economics", "02  الاقتصاديات"), expanded=True):
-    oil_price = st.number_input(L("Oil price ($/bbl)", "سعر الزيت ($/برميل)"), value=None, min_value=0.01, placeholder="65.0", key="sb_oil_price")
-    opex_monthly = st.number_input(L("Well OPEX ($/month)", "تكلفة تشغيل البئر ($/شهر)"), value=None, min_value=0.0, placeholder="15000.0", key="sb_opex")
-    if run_module("sidebar_econ", L("Calculate economic limit", "حساب الحد الاقتصادي")):
-        if check_required({L("Oil price", "سعر الزيت"): oil_price, L("Well OPEX", "التكلفة الشهرية"): opex_monthly}):
-            economic_limit = (opex_monthly / oil_price) / 30.4375
-            st.info(f"{L('Economic limit', 'الحد الاقتصادي للإنتاج')}: **{economic_limit:.2f} STB/D**")
-
 report_tag = " | ".join(filter(None, [f"{L('Field', 'حقل')}: {field_name}" if field_name else "", f"{L('Well', 'بئر')}: {well_name}" if well_name else ""])) or L("Project Data", "بيانات المشروع")
 
-st.markdown(f'''<section class="sr-hero"><div class="sr-hero-main"><div class="sr-hero-logo">{logo_img(63)}</div><div><div class="sr-eyebrow"><i></i>{L("Sirte Oil Company · Integrated reservoir engineering", "شركة سرت لإنتاج وتصنيع النفط والغاز · هندسة المكامن المتكاملة")}</div><h1>{L("Sirte Reservoir <span>Atlas</span>", "أطلس سرت <span>للمكامن</span>")}</h1><p>{L("Formation evaluation, production surveillance, forecasting, well control, and reservoir-fluid analysis in one interactive workspace.", "تقييم التكوينات، ومراقبة أداء الآبار، وتوقّع الإنتاج، والتحكم بالآبار، وتحليل موائع المكامن في بيئة عمل تفاعلية واحدة.")}</p></div></div><div class="sr-hero-footer"><div class="sr-stats"><div class="sr-stat"><strong>07</strong><span>{L("Workspaces", "مساحات عمل")}</span></div><div class="sr-stat"><strong>13</strong><span>{L("RE tools", "أداة مكمنية")}</span></div><div class="sr-stat"><strong>02</strong><span>{L("Languages", "لغتان")}</span></div><div class="sr-stat"><strong>AI</strong><span>{L("Assisted analysis", "تحليل مساند")}</span></div></div><div class="sr-project">{escape(report_tag)}</div></div></section>''', unsafe_allow_html=True)
+st.markdown(f'''<section class="sr-hero"><div class="sr-hero-main"><div class="sr-hero-logo">{logo_img(63)}</div><div><div class="sr-eyebrow"><i></i>{L("Sirte Oil Company · Integrated reservoir engineering", "شركة سرت لإنتاج وتصنيع النفط والغاز · هندسة المكامن المتكاملة")}</div><h1>{L("Sirte Reservoir <span>Atlas</span>", "أطلس سرت <span>للمكامن</span>")}</h1><p>{L("Formation evaluation, production surveillance, forecasting, and reservoir-fluid analysis in one interactive workspace.", "تقييم التكوينات، ومراقبة أداء الآبار، وتوقّع الإنتاج، وتحليل موائع المكامن في بيئة عمل تفاعلية واحدة.")}</p></div></div><div class="sr-hero-footer"><div class="sr-stats"><div class="sr-stat"><strong>07</strong><span>{L("Workspaces", "مساحات عمل")}</span></div><div class="sr-stat"><strong>12</strong><span>{L("RE tools", "أداة مكمنية")}</span></div><div class="sr-stat"><strong>02</strong><span>{L("Languages", "لغتان")}</span></div><div class="sr-stat"><strong>AI</strong><span>{L("Assisted analysis", "تحليل مساند")}</span></div></div><div class="sr-project">{escape(report_tag)}</div></div></section>''', unsafe_allow_html=True)
 
 TABS = st.tabs([
     L("01  Data QC", "01  جودة بيانات الإنتاج"),
@@ -547,13 +637,16 @@ with TABS[0]:
         st.caption(f"{L('Active file', 'الملف النشط')}: {st.session_state.production_name} · {len(df_qc):,} {L('rows', 'صف')}")
         raw_columns = [str(column) for column in df_qc.columns]
         options = ["None"] + raw_columns
+        for k in ["qc_date", "qc_hours", "qc_oil", "qc_water", "qc_gas"]:
+            if st.session_state.get(k) not in options:
+                st.session_state[k] = "None"
         c1, c2, c3 = st.columns(3)
-        date_col = c1.selectbox(L("Production date", "تاريخ الإنتاج"), options, index=auto_index(raw_columns, ["date", "time", "month", "year"]), key="qc_date")
-        hrs_col = c2.selectbox(L("On-stream hours (optional)", "ساعات التشغيل (اختياري)"), options, index=auto_index(raw_columns, ["hour", "hrs", "on_stream", "uptime", "days"]), key="qc_hours")
-        oil_col = c3.selectbox(L("Oil rate", "معدل الزيت"), options, index=auto_index(raw_columns, ["oil", "qo", "stb"]), key="qc_oil")
+        date_col = c1.selectbox(L("Production date", "تاريخ الإنتاج"), options, key="qc_date")
+        hrs_col = c2.selectbox(L("On-stream hours (optional)", "ساعات التشغيل (اختياري)"), options, key="qc_hours")
+        oil_col = c3.selectbox(L("Oil rate", "معدل الزيت"), options, key="qc_oil")
         c4, c5 = st.columns(2)
-        water_col = c4.selectbox(L("Water rate (optional)", "معدل الماء (اختياري)"), options, index=auto_index(raw_columns, ["water", "qw", "wat"]), key="qc_water")
-        gas_col = c5.selectbox(L("Gas rate (optional)", "معدل الغاز (اختياري)"), options, index=auto_index(raw_columns, ["gas", "qg", "mcf"]), key="qc_gas")
+        water_col = c4.selectbox(L("Water rate (optional)", "معدل الماء (اختياري)"), options, key="qc_water")
+        gas_col = c5.selectbox(L("Gas rate (optional)", "معدل الغاز (اختياري)"), options, key="qc_gas")
         if run_module("qc", L("Run QC & diagnostics", "تشغيل فحص الجودة والتشخيص")):
             if date_col == "None" or oil_col == "None":
                 st.error(L("Map production date and oil rate.", "اربط تاريخ الإنتاج ومعدل الزيت."))
@@ -587,7 +680,7 @@ with TABS[0]:
                     download_csv(L("Export surveillance data", "تصدير بيانات المراقبة"), export, "Production_Surveillance.csv", "qc_export")
 
 # =============================================================================
-# 02 — Petrophysics (PetroLib Bridge + Pickett & Buckles Plots + 5-Track Log)
+# 02 — Petrophysics (Auto-detect & Auto-fill from LAS + PetroLib Bridge)
 # =============================================================================
 with TABS[1]:
     petro_badge = (
@@ -598,41 +691,54 @@ with TABS[1]:
     section_header(
         "02",
         L("Advanced petrophysics & log intelligence", "التقييم البتروفيزيائي المتقدم وتفسير المجسات"),
-        L("Calculate shale volume, porosity, Archie Sw, HPV and net pay; generate 5-track logs, Pickett & Buckles plots, and ML electrofacies.", "حساب حجم الطفل الصفحي والمسامية والتشبع المائي بأرتشي وعمود المسامية الهيدروكربونية وصافي الطبقة المنتجة، مع المسارات الخمسة ومخططات بيكيت وباكلز والتعلّم الآلي."),
+        L("Upload a LAS/CSV/Excel log to auto-detect curves, depth zone, and baseline parameters. Press Run to compute 5-track logs, Pickett & Buckles plots, and ML electrofacies.", "حمّل ملف LAS أو CSV أو Excel للتعرّف التلقائي على المنحنيات وتعبئة العمق والمعاملات، ثم اضغط تشغيل لعرض المسارات الخمسة ومخططات بيكيت وباكلز والتعلّم الآلي."),
         petro_badge,
     )
     log_upload("petro_upload")
     df_log = st.session_state.log_df
     if df_log is None or df_log.empty:
-        empty_state(L("Load a well log to begin", "حمّل مجسًا بئريًا للبدء"), L("Upload LAS, CSV or Excel above to enter petrophysical parameters and run evaluation.", "حمّل ملف LAS أو CSV أو Excel أعلاه لإدخال المعاملات البتروفيزيائية وتشغيل التقييم."))
+        empty_state(L("Load a well log to begin", "حمّل مجسًا بئريًا للبدء"), L("Upload LAS, CSV or Excel above — curves, depth zone, and parameters will be auto-filled automatically.", "حمّل ملف LAS أو CSV أو Excel أعلاه — سيتم التعرف على المنحنيات وتعبئة الخانات تلقائياً."))
     else:
-        st.caption(f"{L('Active file', 'الملف النشط')}: {st.session_state.log_name} · {len(df_log):,} {L('samples', 'عينة')}")
+        st.caption(f"{L('Active file', 'الملف النشط')}: **{st.session_state.log_name}** · {len(df_log):,} {L('samples', 'عينة')} · {L('Inputs auto-filled from log (editable)', 'تمت تعبئة الخانات تلقائياً من المجس ويمكن تعديلها')}")
         log_columns = [str(column) for column in df_log.columns]
         options = ["None"] + log_columns
-        subsection(L("Curve mapping", "ربط منحنيات البئر"))
-        c = st.columns(6)
-        depth_col = c[0].selectbox(L("Measured depth", "العمق المقاس"), options, index=auto_index(log_columns, ["dept", "depth", "md", "tvd"]), key="p_depth")
-        gr_col = c[1].selectbox(L("Gamma ray", "أشعة غاما"), options, index=auto_index(log_columns, ["gr", "gamma", "sgr", "cgr"]), key="p_gr")
-        rt_col = c[2].selectbox(L("Deep resistivity", "المقاومية العميقة"), options, index=auto_index(log_columns, ["rt", "res", "lld", "ild", "deep"]), key="p_rt")
-        rhob_col = c[3].selectbox(L("Bulk density", "الكثافة الحجمية"), options, index=auto_index(log_columns, ["rhob", "rhoz", "den", "zden"]), key="p_rhob")
-        nphi_col = c[4].selectbox(L("Neutron porosity", "مسامية النيوترون"), options, index=auto_index(log_columns, ["nphi", "tnph", "neu", "cnc", "cnl"]), key="p_nphi")
-        dt_col = c[5].selectbox(L("Sonic transit time", "زمن العبور الصوتي"), options, index=auto_index(log_columns, ["dt", "sonic", "dtc"]), key="p_dt")
+        for k in ["p_depth", "p_gr", "p_rt", "p_rhob", "p_nphi", "p_dt"]:
+            if st.session_state.get(k) not in options:
+                st.session_state[k] = "None"
 
-        with st.expander(L("Petrophysical model, Archie constants & net-pay cut-offs", "النموذج البتروفيزيائي وثوابت أرتشي وحدود صافي الطبقة المنتجة"), expanded=True):
+        subsection(L("Curve mapping (auto-detected)", "ربط منحنيات البئر (تعرّف تلقائي)"))
+        c = st.columns(6)
+        depth_col = c[0].selectbox(L("Measured depth", "العمق المقاس"), options, key="p_depth")
+        gr_col = c[1].selectbox(L("Gamma ray", "أشعة غاما"), options, key="p_gr")
+        rt_col = c[2].selectbox(L("Deep resistivity", "المقاومية العميقة"), options, key="p_rt")
+        rhob_col = c[3].selectbox(L("Bulk density", "الكثافة الحجمية"), options, key="p_rhob")
+        nphi_col = c[4].selectbox(L("Neutron porosity", "مسامية النيوترون"), options, key="p_nphi")
+        dt_col = c[5].selectbox(L("Sonic transit time", "زمن العبور الصوتي"), options, key="p_dt")
+
+        # Ensure parameter defaults exist in session_state
+        for k, v in [
+            ("p_vsh_m", "Larionov (Tertiary)"), ("p_por_m", "Density"),
+            ("p_rhoma", 2.65), ("p_rhofl", 1.00), ("p_rw", 0.050),
+            ("p_a", 1.0), ("p_m", 2.0), ("p_n", 2.0),
+            ("p_vsh_cut", 0.40), ("p_por_cut", 0.10), ("p_sw_cut", 0.50),
+        ]:
+            st.session_state.setdefault(k, v)
+
+        with st.expander(L("Petrophysical model, Archie constants & net-pay cut-offs (auto-filled)", "النموذج البتروفيزيائي وثوابت أرتشي وحدود الصافي (تعبئة تلقائية)"), expanded=False):
             p1, p2, p3, p4 = st.columns(4)
             vsh_method = p1.selectbox(L("Shale-volume method", "طريقة حجم الطفل الصفحي"), ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"], key="p_vsh_m")
             por_method = p2.selectbox(L("Porosity method", "طريقة حساب المسامية"), ["Density", "Neutron-Density (RMS)", "Sonic (Wyllie)"], key="p_por_m")
-            rho_ma = p3.number_input(L("Matrix density (g/cc)", "كثافة الصخر الأم (g/cc)"), value=None, step=0.01, placeholder="2.65", key="p_rhoma")
-            rho_fl = p4.number_input(L("Fluid density (g/cc)", "كثافة المائع (g/cc)"), value=None, step=0.05, placeholder="1.00", key="p_rhofl")
+            rho_ma = p3.number_input(L("Matrix density (g/cc)", "كثافة الصخر الأم (g/cc)"), step=0.01, key="p_rhoma")
+            rho_fl = p4.number_input(L("Fluid density (g/cc)", "كثافة المائع (g/cc)"), step=0.05, key="p_rhofl")
             a1, a2, a3, a4 = st.columns(4)
-            rw_val = a1.number_input(L("Formation-water resistivity Rw", "مقاومية ماء التكوين Rw"), value=None, min_value=0.0001, step=0.01, format="%.3f", placeholder="0.050", key="p_rw")
-            archie_a = a2.number_input(L("Tortuosity factor a", "معامل الالتواء a"), value=None, min_value=0.01, step=0.1, placeholder="1.0", key="p_a")
-            archie_m = a3.number_input(L("Cementation exponent m", "أس التلاحم m"), value=None, min_value=0.1, step=0.1, placeholder="2.0", key="p_m")
-            archie_n = a4.number_input(L("Saturation exponent n", "أس التشبع n"), value=None, min_value=0.1, step=0.1, placeholder="2.0", key="p_n")
+            rw_val = a1.number_input(L("Formation-water resistivity Rw", "مقاومية ماء التكوين Rw"), min_value=0.0001, step=0.01, format="%.3f", key="p_rw")
+            archie_a = a2.number_input(L("Tortuosity factor a", "معامل الالتواء a"), min_value=0.01, step=0.1, key="p_a")
+            archie_m = a3.number_input(L("Cementation exponent m", "أس التلاحم m"), min_value=0.1, step=0.1, key="p_m")
+            archie_n = a4.number_input(L("Saturation exponent n", "أس التشبع n"), min_value=0.1, step=0.1, key="p_n")
             cut1, cut2, cut3 = st.columns(3)
-            vsh_cut = cut1.number_input(L("Maximum shale volume (v/v)", "أقصى حجم للطفل الصفحي (كسر)"), value=None, min_value=0.0, max_value=1.0, step=0.05, placeholder="0.40", key="p_vsh_cut")
-            por_cut = cut2.number_input(L("Minimum effective porosity (v/v)", "أدنى مسامية فعالة (كسر)"), value=None, min_value=0.0, max_value=1.0, step=0.01, placeholder="0.10", key="p_por_cut")
-            sw_cut = cut3.number_input(L("Maximum water saturation (v/v)", "أقصى تشبع مائي (كسر)"), value=None, min_value=0.0, max_value=1.0, step=0.05, placeholder="0.50", key="p_sw_cut")
+            vsh_cut = cut1.number_input(L("Max Vshale (v/v)", "أقصى Vshale (كسر)"), min_value=0.0, max_value=1.0, step=0.05, key="p_vsh_cut")
+            por_cut = cut2.number_input(L("Min PHIE (v/v)", "أدنى مسامية فعالة (كسر)"), min_value=0.0, max_value=1.0, step=0.01, key="p_por_cut")
+            sw_cut = cut3.number_input(L("Max Sw (v/v)", "أقصى تشبع مائي (كسر)"), min_value=0.0, max_value=1.0, step=0.05, key="p_sw_cut")
 
         if "None" not in [depth_col, gr_col, rt_col]:
             work = df_log.copy()
@@ -644,10 +750,11 @@ with TABS[1]:
             work = work.dropna(subset=[depth_col, gr_col, rt_col]).sort_values(depth_col).reset_index(drop=True)
             if not work.empty:
                 min_d, max_d = float(work[depth_col].min()), float(work[depth_col].max())
-                st.caption(f"{L('Available log depth range', 'نطاق العمق المتاح في الملف')}: **{min_d:.2f} – {max_d:.2f}**")
+                st.session_state.setdefault("p_top", round(min_d, 2))
+                st.session_state.setdefault("p_base", round(max_d, 2))
                 z1, z2 = st.columns(2)
-                top = z1.number_input(L("Target-zone top", "قمة المكمن المستهدف"), value=None, step=0.5, placeholder=f"{min_d:.2f}", key="p_top")
-                base = z2.number_input(L("Target-zone base", "قاعدة المكمن المستهدف"), value=None, step=0.5, placeholder=f"{max_d:.2f}", key="p_base")
+                top = z1.number_input(L("Target-zone top", "قمة المكمن المستهدف"), step=0.5, key="p_top")
+                base = z2.number_input(L("Target-zone base", "قاعدة المكمن المستهدف"), step=0.5, key="p_base")
 
                 eval_tab, xplot_tab, ml_tab = st.tabs([
                     L("Formation evaluation & 5-track log", "تقييم التكوين والمسارات الخمسة"),
@@ -657,105 +764,92 @@ with TABS[1]:
 
                 with eval_tab:
                     if run_module("petro_eval", L("Run comprehensive evaluation", "تشغيل التقييم البتروفيزيائي الشامل")):
-                        req_fields = {
-                            L("Target-zone top", "قمة المكمن"): top,
-                            L("Target-zone base", "قاعدة المكمن"): base,
-                            "Rw": rw_val, "a": archie_a, "m": archie_m, "n": archie_n,
-                            L("Max Vsh", "أقصى Vsh"): vsh_cut,
-                            L("Min PHIE", "أدنى PHIE"): por_cut,
-                            L("Max Sw", "أقصى Sw"): sw_cut,
-                        }
-                        if por_method in ["Density", "Neutron-Density (RMS)"]:
-                            req_fields[L("Matrix density", "كثافة الصخر الأم")] = rho_ma
-                            req_fields[L("Fluid density", "كثافة المائع")] = rho_fl
-
-                        if check_required(req_fields):
-                            if base <= top:
-                                st.error(L("Target-zone base must be deeper than top.", "يجب أن تكون قاعدة المكمن أعمق من القمة."))
-                            elif por_method in ["Density", "Neutron-Density (RMS)"] and rho_ma <= rho_fl:
-                                st.error(L("Matrix density must exceed fluid density.", "يجب أن تكون كثافة الصخر الأم أكبر من كثافة المائع."))
+                        if base <= top:
+                            st.error(L("Target-zone base must be deeper than top.", "يجب أن تكون قاعدة المكمن أعمق من القمة."))
+                        elif por_method in ["Density", "Neutron-Density (RMS)"] and rho_ma <= rho_fl:
+                            st.error(L("Matrix density must exceed fluid density.", "يجب أن تكون كثافة الصخر الأم أكبر من كثافة المائع."))
+                        else:
+                            zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
+                            if zone.empty:
+                                st.error(L("Selected depth interval contains no data.", "الفترة العمقية المختارة لا تحتوي على بيانات."))
                             else:
-                                zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
-                                if zone.empty:
-                                    st.error(L("Selected depth interval contains no data.", "الفترة العمقية المختارة لا تحتوي على بيانات."))
+                                gr_min, gr_max = zone[gr_col].quantile(0.05), zone[gr_col].quantile(0.95)
+                                igr = np.clip((zone[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
+                                if vsh_method == "Larionov (Tertiary)":
+                                    zone["VSH"] = 0.083 * (2 ** (3.7 * igr) - 1)
+                                elif vsh_method == "Larionov (Older Rocks)":
+                                    zone["VSH"] = 0.33 * (2 ** (2 * igr) - 1)
+                                elif vsh_method == "Clavier":
+                                    zone["VSH"] = 1.7 - np.sqrt(np.maximum(3.38 - (igr + 0.7) ** 2, 0.0))
+                                elif vsh_method == "Steiber":
+                                    zone["VSH"] = igr / (3.0 - 2.0 * igr)
                                 else:
-                                    gr_min, gr_max = zone[gr_col].quantile(0.05), zone[gr_col].quantile(0.95)
-                                    igr = np.clip((zone[gr_col] - gr_min) / (gr_max - gr_min + 1e-9), 0, 1)
-                                    if vsh_method == "Larionov (Tertiary)":
-                                        zone["VSH"] = 0.083 * (2 ** (3.7 * igr) - 1)
-                                    elif vsh_method == "Larionov (Older Rocks)":
-                                        zone["VSH"] = 0.33 * (2 ** (2 * igr) - 1)
-                                    elif vsh_method == "Clavier":
-                                        zone["VSH"] = 1.7 - np.sqrt(np.maximum(3.38 - (igr + 0.7) ** 2, 0.0))
-                                    elif vsh_method == "Steiber":
-                                        zone["VSH"] = igr / (3.0 - 2.0 * igr)
-                                    else:
-                                        zone["VSH"] = igr
-                                    zone["VSH"] = np.clip(zone["VSH"], 0, 1)
+                                    zone["VSH"] = igr
+                                zone["VSH"] = np.clip(zone["VSH"], 0, 1)
 
-                                    has_rhob = rhob_col != "None" and zone[rhob_col].notna().sum() > 5
-                                    has_nphi = nphi_col != "None" and zone[nphi_col].notna().sum() > 5
-                                    has_dt = dt_col != "None" and zone[dt_col].notna().sum() > 5
+                                has_rhob = rhob_col != "None" and zone[rhob_col].notna().sum() > 5
+                                has_nphi = nphi_col != "None" and zone[nphi_col].notna().sum() > 5
+                                has_dt = dt_col != "None" and zone[dt_col].notna().sum() > 5
 
-                                    if por_method == "Density" and has_rhob:
-                                        zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
-                                    elif por_method == "Neutron-Density (RMS)" and has_rhob and has_nphi:
-                                        phid = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
-                                        nphi_vals = zone[nphi_col].copy()
-                                        if nphi_vals.median() > 1.0:
-                                            nphi_vals = nphi_vals / 100.0
-                                        phin = np.clip(nphi_vals, 0.001, 0.45)
-                                        zone["PHIT"] = np.sqrt((phid ** 2 + phin ** 2) / 2.0)
-                                    elif por_method == "Sonic (Wyllie)" and has_dt:
-                                        zone["PHIT"] = np.clip((zone[dt_col] - 55.5) / (189.0 - 55.5), 0.001, 0.45)
-                                    elif has_rhob and rho_ma is not None and rho_fl is not None and rho_ma > rho_fl:
-                                        zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
-                                    else:
-                                        zone["PHIT"] = np.clip(0.22 * (1.0 - zone["VSH"]), 0.01, 0.35)
-                                        st.info(L("Selected porosity log not available; clean-sand baseline estimate was used.", "منحنى المسامية المختار غير متوفر؛ تم استخدام تقدير خط الأساس للرمل النظيف."))
+                                if por_method == "Density" and has_rhob:
+                                    zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                elif por_method == "Neutron-Density (RMS)" and has_rhob and has_nphi:
+                                    phid = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                    nphi_vals = zone[nphi_col].copy()
+                                    if nphi_vals.median() > 1.0:
+                                        nphi_vals = nphi_vals / 100.0
+                                    phin = np.clip(nphi_vals, 0.001, 0.45)
+                                    zone["PHIT"] = np.sqrt((phid ** 2 + phin ** 2) / 2.0)
+                                elif por_method == "Sonic (Wyllie)" and has_dt:
+                                    zone["PHIT"] = np.clip((zone[dt_col] - 55.5) / (189.0 - 55.5), 0.001, 0.45)
+                                elif has_rhob and rho_ma > rho_fl:
+                                    zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
+                                else:
+                                    zone["PHIT"] = np.clip(0.22 * (1.0 - zone["VSH"]), 0.01, 0.35)
+                                    st.info(L("Selected porosity log not available; clean-sand baseline estimate was used.", "منحنى المسامية المختار غير متوفر؛ تم استخدام تقدير خط الأساس للرمل النظيف."))
 
-                                    zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * 0.08, 0.001, 0.45)
-                                    rt_clean = zone[rt_col].clip(lower=0.01)
-                                    zone["SW"] = np.clip(((archie_a * rw_val) / ((zone["PHIE"] ** archie_m) * rt_clean)) ** (1.0 / archie_n), 0.0, 1.0)
-                                    zone["BVW"] = zone["PHIE"] * zone["SW"]
-                                    zone["NET_RES"] = ((zone["VSH"] <= vsh_cut) & (zone["PHIE"] >= por_cut)).astype(int)
-                                    zone["NET_PAY"] = ((zone["NET_RES"] == 1) & (zone["SW"] <= sw_cut)).astype(int)
+                                zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * 0.08, 0.001, 0.45)
+                                rt_clean = zone[rt_col].clip(lower=0.01)
+                                zone["SW"] = np.clip(((archie_a * rw_val) / ((zone["PHIE"] ** archie_m) * rt_clean)) ** (1.0 / archie_n), 0.0, 1.0)
+                                zone["BVW"] = zone["PHIE"] * zone["SW"]
+                                zone["NET_RES"] = ((zone["VSH"] <= vsh_cut) & (zone["PHIE"] >= por_cut)).astype(int)
+                                zone["NET_PAY"] = ((zone["NET_RES"] == 1) & (zone["SW"] <= sw_cut)).astype(int)
 
-                                    st.session_state["evaluated_zone"] = zone.copy()
-                                    st.session_state["evaluated_archie"] = (archie_a, archie_m, archie_n, rw_val, depth_col, gr_col, rt_col, rhob_col, nphi_col)
+                                st.session_state["evaluated_zone"] = zone.copy()
+                                st.session_state["evaluated_archie"] = (archie_a, archie_m, archie_n, rw_val, depth_col, gr_col, rt_col, rhob_col, nphi_col)
 
-                                    step = float(np.median(np.diff(zone[depth_col]))) if len(zone) > 1 else 0.5
-                                    gross = base - top
-                                    net_res = zone["NET_RES"].sum() * step
-                                    net_pay = zone["NET_PAY"].sum() * step
-                                    pay = zone[zone["NET_PAY"] == 1]
-                                    hpv = float((pay["PHIE"] * (1.0 - pay["SW"])).sum() * step) if not pay.empty else 0.0
+                                step = float(np.median(np.diff(zone[depth_col]))) if len(zone) > 1 else 0.5
+                                gross = base - top
+                                net_res = zone["NET_RES"].sum() * step
+                                net_pay = zone["NET_PAY"].sum() * step
+                                pay = zone[zone["NET_PAY"] == 1]
+                                hpv = float((pay["PHIE"] * (1.0 - pay["SW"])).sum() * step) if not pay.empty else 0.0
 
-                                    show_metrics([
-                                        (L("Gross / Net pay", "الإجمالي / الصافي المنتج"), f"{gross:.1f} / {net_pay:.1f}", "ft", COLORS["green"]),
-                                        (L("Net reservoir", "صافي المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
-                                        (L("Net-to-gross", "نسبة الصافي للإجمالي"), f"{net_pay / gross * 100 if gross > 0 else 0:.1f}", "%", COLORS["amber"]),
-                                        (L("Pay avg PHIE", "متوسط مسامية Pay"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
-                                        (L("Pay avg Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
-                                        (L("Hydrocarbon column HPV", "عمود الهيدروكربون HPV"), f"{hpv:.2f}", "ft", "#a78bfa"),
-                                    ])
-                                    export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
-                                    download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
+                                show_metrics([
+                                    (L("Gross / Net pay", "الإجمالي / الصافي المنتج"), f"{gross:.1f} / {net_pay:.1f}", "ft", COLORS["green"]),
+                                    (L("Net reservoir", "صافي المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
+                                    (L("Net-to-gross", "نسبة الصافي للإجمالي"), f"{net_pay / gross * 100 if gross > 0 else 0:.1f}", "%", COLORS["amber"]),
+                                    (L("Pay avg PHIE", "متوسط مسامية Pay"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
+                                    (L("Pay avg Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
+                                    (L("Hydrocarbon column HPV", "عمود الهيدروكربون HPV"), f"{hpv:.2f}", "ft", "#a78bfa"),
+                                ])
+                                export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
+                                download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
 
-                                    fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
-                                    fig.add_trace(go.Scatter(x=zone[gr_col], y=zone[depth_col], name="GR", line=dict(color=COLORS["green"], width=1.3)), row=1, col=1)
-                                    fig.add_trace(go.Scatter(x=zone["VSH"], y=zone[depth_col], name="VSH", fill="tozerox", line=dict(color=COLORS["amber"], width=1.3)), row=1, col=2)
-                                    fig.add_trace(go.Scatter(x=zone[rt_col], y=zone[depth_col], name="RT", line=dict(color=COLORS["rose"], width=1.3)), row=1, col=3)
-                                    fig.add_trace(go.Scatter(x=zone["PHIT"], y=zone[depth_col], name="PHIT", line=dict(color="#8494aa", width=1, dash="dot")), row=1, col=4)
-                                    fig.add_trace(go.Scatter(x=zone["PHIE"], y=zone[depth_col], name="PHIE", fill="tozerox", line=dict(color=COLORS["blue"], width=1.3)), row=1, col=4)
-                                    fig.add_trace(go.Scatter(x=zone["SW"], y=zone[depth_col], name="SW", fill="tozerox", line=dict(color="#22d3ee", width=1.3)), row=1, col=5)
-                                    fig.add_trace(go.Scatter(x=zone["NET_PAY"], y=zone[depth_col], name="NET PAY", fill="tozerox", line=dict(color=COLORS["green"], width=0.7)), row=1, col=5)
-                                    fig.update_xaxes(type="log", row=1, col=3)
-                                    fig.update_xaxes(range=[0.45, 0], row=1, col=4)
-                                    fig.update_xaxes(range=[0, 1], row=1, col=2)
-                                    fig.update_xaxes(range=[1, 0], row=1, col=5)
-                                    fig.update_yaxes(autorange="reversed", title_text=L("Depth", "العمق"))
-                                    plotly_chart(fig, 820)
+                                fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
+                                fig.add_trace(go.Scatter(x=zone[gr_col], y=zone[depth_col], name="GR", line=dict(color=COLORS["green"], width=1.3)), row=1, col=1)
+                                fig.add_trace(go.Scatter(x=zone["VSH"], y=zone[depth_col], name="VSH", fill="tozerox", line=dict(color=COLORS["amber"], width=1.3)), row=1, col=2)
+                                fig.add_trace(go.Scatter(x=zone[rt_col], y=zone[depth_col], name="RT", line=dict(color=COLORS["rose"], width=1.3)), row=1, col=3)
+                                fig.add_trace(go.Scatter(x=zone["PHIT"], y=zone[depth_col], name="PHIT", line=dict(color="#8494aa", width=1, dash="dot")), row=1, col=4)
+                                fig.add_trace(go.Scatter(x=zone["PHIE"], y=zone[depth_col], name="PHIE", fill="tozerox", line=dict(color=COLORS["blue"], width=1.3)), row=1, col=4)
+                                fig.add_trace(go.Scatter(x=zone["SW"], y=zone[depth_col], name="SW", fill="tozerox", line=dict(color="#22d3ee", width=1.3)), row=1, col=5)
+                                fig.add_trace(go.Scatter(x=zone["NET_PAY"], y=zone[depth_col], name="NET PAY", fill="tozerox", line=dict(color=COLORS["green"], width=0.7)), row=1, col=5)
+                                fig.update_xaxes(type="log", row=1, col=3)
+                                fig.update_xaxes(range=[0.45, 0], row=1, col=4)
+                                fig.update_xaxes(range=[0, 1], row=1, col=2)
+                                fig.update_xaxes(range=[1, 0], row=1, col=5)
+                                fig.update_yaxes(autorange="reversed", title_text=L("Depth", "العمق"))
+                                plotly_chart(fig, 820)
 
                 with xplot_tab:
                     if run_module("petro_xplot", L("Generate Pickett, Buckles & crossplots", "رسم مخططات بيكيت وباكلز والتوافقية")):
@@ -847,7 +941,7 @@ with TABS[1]:
                             subsection(L("K-Means electrofacies", "السحنات الكهربائية بطريقة K-Means"))
                             n_facies = st.number_input(L("Number of electrofacies (2–8)", "عدد السحنات الكهربائية (2–8)"), value=None, min_value=2, max_value=8, step=1, placeholder="4", key="ml_n_facies")
                             if st.button(L("Classify electrofacies", "تصنيف السحنات الكهربائية"), key="run_facies", type="primary", width="stretch") and len(available) >= 2:
-                                if check_required({L("Target-zone top", "قمة المكمن"): top, L("Target-zone base", "قاعدة المكمن"): base, L("Number of electrofacies", "عدد السحنات"): n_facies}):
+                                if check_required({L("Number of electrofacies", "عدد السحنات"): n_facies}):
                                     zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
                                     cluster_data = zone[[depth_col] + available].dropna().copy()
                                     if len(cluster_data) > 10:
@@ -863,10 +957,10 @@ with TABS[1]:
             st.warning(L("Map measured depth, gamma ray and deep resistivity.", "اربط العمق المقاس وأشعة غاما والمقاومية العميقة."))
 
 # =============================================================================
-# 03 — Decline curve analysis
+# 03 — Decline curve analysis (Live date-driven time axis, no redundant inputs)
 # =============================================================================
 with TABS[2]:
-    section_header("03", L("AI decline-curve analysis", "تحليل منحنى التناقص بمعادلة أربس"), L("Fit Arps decline with bounded optimization, forecast production, and calculate economic EUR.", "مطابقة تاريخ الإنتاج بمعادلة أربس ضمن حدود للمعاملات، والتوقع الزمني، وحساب الاحتياطي الاقتصادي EUR."), L("Run-to-calculate", "حساب عند التشغيل"))
+    section_header("03", L("AI decline-curve analysis", "تحليل منحنى التناقص بمعادلة أربس"), L("Fit Arps decline directly from live production dates, forecast 10 years forward, and calculate economic EUR.", "مطابقة تاريخ الإنتاج بمعادلة أربس مباشرة من تواريخ الإنتاج الحقيقية، والتوقع لـ 10 سنوات، وحساب الاحتياطي الاقتصادي EUR."), L("Run-to-calculate", "حساب عند التشغيل"))
     production_upload("dca_upload")
     df_dca = st.session_state.production_df
     if df_dca is None or df_dca.empty:
@@ -875,43 +969,39 @@ with TABS[2]:
         dca_columns = [str(column) for column in df_dca.columns]
         work_dca = df_dca.copy()
         work_dca.columns = dca_columns
+        if st.session_state.get("dca_time") not in dca_columns:
+            st.session_state["dca_time"] = dca_columns[0]
+        if st.session_state.get("dca_rate") not in dca_columns:
+            st.session_state["dca_rate"] = dca_columns[-1]
+
         c1, c2, c3, c4 = st.columns(4)
-        time_col = c1.selectbox(L("Time / date reference", "مرجع الزمن / التاريخ"), dca_columns, index=max(0, auto_index(dca_columns, ["date", "time", "month", "year"]) - 1), key="dca_time")
-        rate_col = c2.selectbox(L("Oil-rate column", "عمود معدل الزيت"), dca_columns, index=max(0, auto_index(dca_columns, ["oil", "rate", "qo", "stb", "prod"]) - 1), key="dca_rate")
-        freq_mode = c3.selectbox(L("Data frequency", "تكرار البيانات"), [L("Monthly", "شهري"), L("Daily", "يومي")], key="dca_freq")
+        time_col = c1.selectbox(L("Date / time column", "عمود التاريخ / الزمن"), dca_columns, key="dca_time")
+        rate_col = c2.selectbox(L("Oil-rate column", "عمود معدل الزيت"), dca_columns, key="dca_rate")
+        dca_econ_input = c3.number_input(L("Economic limit (STB/D)", "الحد الاقتصادي (STB/D)"), value=None, min_value=0.0, placeholder="20", key="dca_econ_limit")
         scale = c4.selectbox(L("Rate-axis scale", "مقياس محور المعدل"), [L("Logarithmic", "لوغاريتمي"), L("Linear", "خطي")], key="dca_scale")
 
-        d1, d2 = st.columns(2)
-        dca_econ_input = d1.number_input(
-            L("Economic limit (STB/D)", "الحد الاقتصادي (STB/D)"),
-            value=None,
-            min_value=0.0,
-            placeholder=f"{economic_limit:.2f}" if economic_limit is not None else "7.5",
-            key="dca_econ_limit",
-        )
-        forecast_months = d2.number_input(
-            L("Forecast horizon (months)", "مدة التوقع (أشهر)"),
-            value=None,
-            min_value=1,
-            max_value=600,
-            step=12,
-            placeholder="120",
-            key="dca_horizon",
-        )
-
         if run_module("dca", L("Run history matching & forecast", "تشغيل مطابقة تاريخ الإنتاج والتوقع")):
-            eff_econ = dca_econ_input if dca_econ_input is not None else economic_limit
-            if check_required({L("Economic limit", "الحد الاقتصادي"): eff_econ, L("Forecast horizon", "مدة التوقع"): forecast_months}):
-                q_raw = pd.to_numeric(work_dca[rate_col], errors="coerce").fillna(0).values
-                is_daily = freq_mode == L("Daily", "يومي")
-                t_raw = np.arange(0, len(q_raw), dtype=float)
-                mask = q_raw > 0
-                q_valid, t_valid = q_raw[mask], t_raw[mask]
+            if check_required({L("Economic limit", "الحد الاقتصادي"): dca_econ_input}):
+                tmp_dca = pd.DataFrame({
+                    "q": pd.to_numeric(work_dca[rate_col], errors="coerce"),
+                    "t_raw": work_dca[time_col],
+                })
+                parsed_dates = pd.to_datetime(tmp_dca["t_raw"], errors="coerce")
+                if parsed_dates.notna().sum() >= 4:
+                    tmp_dca["dt"] = fix_two_digit_years(parsed_dates)
+                    tmp_dca = tmp_dca.dropna(subset=["dt", "q"])
+                    tmp_dca = tmp_dca[tmp_dca["q"] > 0].sort_values("dt")
+                    t_months = ((tmp_dca["dt"] - tmp_dca["dt"].iloc[0]).dt.total_seconds() / (86400.0 * 30.4375)).values
+                    q_valid = tmp_dca["q"].values
+                else:
+                    tmp_dca = tmp_dca.dropna(subset=["q"])
+                    tmp_dca = tmp_dca[tmp_dca["q"] > 0]
+                    q_valid = tmp_dca["q"].values
+                    t_months = np.arange(0, len(q_valid), dtype=float)
+
                 if len(q_valid) < 4:
                     st.warning(L("At least four positive rates are required.", "يلزم توفر أربعة معدلات موجبة على الأقل."))
                 else:
-                    t_valid_norm = t_valid - t_valid[0]
-                    t_months = t_valid_norm / 30.4375 if is_daily else t_valid_norm
                     try:
                         qi_guess = float(np.max(q_valid))
                         popt, _ = curve_fit(
@@ -921,10 +1011,10 @@ with TABS[2]:
                             maxfev=25000,
                         )
                         qi_opt, b_opt, di_opt = popt
-                        t_end = float(np.max(t_months)) + float(forecast_months)
+                        t_end = float(np.max(t_months)) + 120.0
                         t_forecast = np.linspace(0.0, t_end, int(max(t_end * 2, 120)))
                         q_forecast = arps_equation(t_forecast, qi_opt, b_opt, di_opt)
-                        eco_mask = q_forecast >= eff_econ
+                        eco_mask = q_forecast >= dca_econ_input
                         t_eco, q_eco = t_forecast[eco_mask], q_forecast[eco_mask]
                         integrate = np.trapezoid if hasattr(np, "trapezoid") else getattr(np, "trapz")
                         eur = float(integrate(q_eco, t_eco) * 30.4375) if len(t_eco) > 1 else 0.0
@@ -938,8 +1028,8 @@ with TABS[2]:
                         fig = go.Figure()
                         fig.add_trace(go.Scatter(x=t_months, y=q_valid, mode="markers", name=L("Production history", "تاريخ الإنتاج"), marker=dict(color="#8494aa", size=6)))
                         fig.add_trace(go.Scatter(x=t_eco, y=q_eco, mode="lines", name=L("Arps forecast", "توقع أربس"), line=dict(color=COLORS["blue"], width=3)))
-                        fig.add_hline(y=eff_econ, line_dash="dot", line_color=COLORS["rose"], annotation_text=L("Economic limit", "الحد الاقتصادي"))
-                        fig.update_xaxes(title_text=L("Producing months", "أشهر الإنتاج"))
+                        fig.add_hline(y=dca_econ_input, line_dash="dot", line_color=COLORS["rose"], annotation_text=L("Economic limit", "الحد الاقتصادي"))
+                        fig.update_xaxes(title_text=L("Elapsed producing months", "أشهر الإنتاج المنقضية"))
                         fig.update_yaxes(type="log" if scale == L("Logarithmic", "لوغاريتمي") else "linear", title_text="Oil Rate (STB/D)")
                         plotly_chart(fig, 450)
                         download_csv(
@@ -1012,23 +1102,18 @@ with TABS[3]:
                 plotly_chart(fig, 430)
 
 # =============================================================================
-# 05 — PVT Studio
+# 05 — PVT Studio (Streamlined to 5 core inputs)
 # =============================================================================
 with TABS[4]:
-    section_header("05", L("PVT correlation studio", "استوديو PVT لتحليل خواص الموائع"), L("Standing black-oil, Beggs-Robinson & Vazquez-Beggs oil viscosity/compressibility, and Dranchuk–Abou-Kassem Z-factor with Wichert-Aziz sour-gas correction.", "معادلات ستاندنج للزيت الأسود، وبيجز-روبنسون وفازكيز-بيجز للزوجة والانضغاطية، ومعادلة Dranchuk–Abou-Kassem لمعامل z مع تصحيح Wichert-Aziz للغازات الحامضية."), L("Run-to-calculate", "حساب عند التشغيل"))
+    section_header("05", L("PVT correlation studio", "استوديو PVT لتحليل خواص الموائع"), L("Standing black-oil, Beggs-Robinson & Vazquez-Beggs oil viscosity, and Dranchuk–Abou-Kassem gas Z-factor using the 5 core field inputs.", "معادلات ستاندنج للزيت الأسود، وبيجز-روبنسون وفازكيز-بيجز للزوجة، وDranchuk–Abou-Kassem لمعامل z باستخدام المدخلات الحقلية الخمسة الأساسية."), L("Run-to-calculate", "حساب عند التشغيل"))
     input_col, output_col = st.columns([1, 3])
     with input_col:
-        subsection(L("Reservoir conditions", "ظروف المكمن"))
-        p_res = st.number_input(L("Reservoir pressure (psia)", "ضغط المكمن (psia)"), value=None, min_value=15.0, step=100.0, placeholder="4200", key="pvt_p")
-        t_res = st.number_input(L("Reservoir temperature (°F)", "درجة حرارة المكمن (°F)"), value=None, min_value=32.0, step=10.0, placeholder="250", key="pvt_t")
-        subsection(L("Oil properties", "خواص الزيت"))
+        subsection(L("Core field inputs", "المدخلات الحقلية الأساسية"))
+        p_res = st.number_input(L("Reservoir pressure Pr (psia)", "ضغط المكمن Pr (psia)"), value=None, min_value=15.0, step=100.0, placeholder="4200", key="pvt_p")
+        t_res = st.number_input(L("Reservoir temperature Tr (°F)", "حرارة المكمن Tr (°F)"), value=None, min_value=32.0, step=10.0, placeholder="250", key="pvt_t")
         api = st.number_input(L("Oil gravity (°API)", "كثافة الزيت (°API)"), value=None, min_value=5.0, max_value=70.0, step=1.0, placeholder="32", key="pvt_api")
-        rsi = st.number_input(L("Initial solution GOR, Rsi (scf/STB)", "نسبة الغاز الذائب الابتدائية Rsi"), value=None, min_value=1.0, step=10.0, placeholder="412", key="pvt_rsi")
-        subsection(L("Gas composition & impurities", "مكونات الغاز والشوائب"))
+        rsi = st.number_input(L("Solution GOR, Rsi (scf/STB)", "نسبة الغاز الذائب Rsi (scf/STB)"), value=None, min_value=1.0, step=10.0, placeholder="412", key="pvt_rsi")
         yg = st.number_input(L("Gas specific gravity (air=1)", "الكثافة النوعية للغاز"), value=None, min_value=0.55, max_value=1.8, step=0.01, placeholder="0.85", key="pvt_yg")
-        co2 = st.number_input(L("CO₂ (%) — optional", "ثاني أكسيد الكربون CO₂ (%) — اختياري"), value=None, min_value=0.0, max_value=50.0, step=0.1, placeholder="0.0", key="pvt_co2")
-        n2 = st.number_input(L("N₂ (%) — optional", "النيتروجين N₂ (%) — اختياري"), value=None, min_value=0.0, max_value=50.0, step=0.1, placeholder="0.0", key="pvt_n2")
-        h2s = st.number_input(L("H₂S (ppm) — optional", "كبريتيد الهيدروجين H₂S (ppm) — اختياري"), value=None, min_value=0.0, step=1.0, placeholder="0.0", key="pvt_h2s")
         run_pvt = run_module("pvt", L("Calculate PVT properties", "حساب خواص PVT"))
 
     with output_col:
@@ -1042,10 +1127,6 @@ with TABS[4]:
                 "Rsi": rsi,
                 L("Gas specific gravity", "الكثافة النوعية للغاز"): yg,
             }):
-                co2_v = co2 or 0.0
-                n2_v = n2 or 0.0
-                h2s_v = h2s or 0.0
-
                 a_st = 0.00091 * t_res - 0.0125 * api
                 pb = max(18.2 * (((rsi / yg) ** 0.83) * (10.0 ** a_st) - 1.4), 14.7)
                 sg_o = 141.5 / (131.5 + api)
@@ -1057,7 +1138,7 @@ with TABS[4]:
                 b_vis_pb = 5.44 * ((rsi + 150.0) ** -0.338)
                 mu_ob = a_vis_pb * (mu_od ** b_vis_pb)
 
-                p_pc, t_pc = gas_pseudocritical_sutton_wa(yg, co2_v, n2_v, h2s_v)
+                p_pc, t_pc = gas_pseudocritical_sutton(yg)
                 t_pr = (t_res + 459.67) / t_pc
                 z_res = dranchuk_abou_kassem_z(p_res / p_pc, t_pr)
 
@@ -1169,41 +1250,42 @@ with TABS[5]:
                 st.error(L("Swc + Sorw must be less than 1.0.", "يجب أن يكون مجموع Swc وSorw أقل من 1.0."))
 
 # =============================================================================
-# 07 — Thirteen engineering tools (All empty by default, run-to-calculate)
+# 07 — Twelve streamlined engineering tools (Empty by default, run-to-calculate)
 # =============================================================================
 with TABS[6]:
-    section_header("07", L("Reservoir engineering toolkit", "عدة حسابات هندسة المكامن"), L("Thirteen verified engineering calculators including Gilbert's Choke Equation and Hydrostatic Well Control. Enter your values and click Run calculation.", "ثلاث عشرة حاسبة هندسية مراجَعة تتضمن معادلة الخانق لغيلبرت والضغط الهيدروستاتيكي للتحكم بالآبار. أدخل قيمك واضغط على زر تشغيل الحساب."), L("13 Run-to-calculate tools", "13 أداة عند التشغيل"))
+    section_header("07", L("Reservoir engineering toolkit", "عدة حسابات هندسة المكامن"), L("Twelve verified engineering calculators including Gilbert's Choke Equation. Enter your values and click Run calculation.", "اثنتا عشرة حاسبة هندسية مراجَعة تتضمن معادلة الخانق لغيلبرت. أدخل قيمك واضغط على زر تشغيل الحساب."), L("12 Run-to-calculate tools", "12 أداة عند التشغيل"))
     run_label = L("Run calculation", "تشغيل الحساب")
 
-    # 01 — Composite Vogel IPR
+    # 01 — Composite Vogel IPR (Pb optional -> defaults to saturated Vogel if blank)
     with st.expander(L("01  Composite / Two-phase IPR · Vogel", "01  الأداء الداخلي المركب / الثنائي الطور · فوجل"), expanded=True):
         c = st.columns(4)
         pr_v = c[0].number_input(L("Reservoir pressure Pr (psi)", "ضغط المكمن Pr (psi)"), value=None, min_value=1.0, placeholder="3000", key="v_pr")
-        pb_v = c[1].number_input(L("Bubble-point pressure Pb (psi)", "ضغط نقطة الفقاعة Pb (psi)"), value=None, min_value=0.0, placeholder="2500", key="v_pb")
-        q_test = c[2].number_input(L("Test rate (STB/D)", "معدل الاختبار (STB/D)"), value=None, min_value=0.01, placeholder="1000", key="v_q")
-        pwf_test = c[3].number_input(L("Test Pwf (psi)", "ضغط القاع المتدفق Pwf (psi)"), value=None, min_value=0.0, placeholder="2000", key="v_pwf")
+        q_test = c[1].number_input(L("Test rate (STB/D)", "معدل الاختبار (STB/D)"), value=None, min_value=0.01, placeholder="1000", key="v_q")
+        pwf_test = c[2].number_input(L("Test Pwf (psi)", "ضغط القاع المتدفق Pwf (psi)"), value=None, min_value=0.0, placeholder="2000", key="v_pwf")
+        pb_v = c[3].number_input(L("Bubble point Pb (optional)", "نقطة الفقاعة Pb (اختياري)"), value=None, min_value=0.0, placeholder="= Pr", key="v_pb")
         if run_module("tool_vogel", run_label):
-            if check_required({"Pr": pr_v, "Pb": pb_v, "q_test": q_test, "Pwf": pwf_test}):
+            if check_required({"Pr": pr_v, "q_test": q_test, "Pwf": pwf_test}):
                 if pwf_test < pr_v:
+                    pb_eff = pb_v if pb_v is not None else pr_v
                     pwf_arr = np.linspace(0.0, pr_v, 60)
-                    if pr_v <= pb_v:
+                    if pr_v <= pb_eff:
                         denom = 1.0 - 0.2 * (pwf_test / pr_v) - 0.8 * ((pwf_test / pr_v) ** 2)
                         qmax = q_test / denom
                         q_arr = qmax * (1.0 - 0.2 * (pwf_arr / pr_v) - 0.8 * ((pwf_arr / pr_v) ** 2))
                         j_val = (1.8 * qmax) / pr_v
                         mode_txt = L("Saturated (Pure Vogel)", "مشبع (فوجل الصرف)")
                     else:
-                        if pwf_test >= pb_v:
+                        if pwf_test >= pb_eff:
                             j_val = q_test / (pr_v - pwf_test)
                         else:
-                            vogel_part = 1.0 - 0.2 * (pwf_test / pb_v) - 0.8 * ((pwf_test / pb_v) ** 2)
-                            j_val = q_test / ((pr_v - pb_v) + (pb_v / 1.8) * vogel_part)
-                        qb = j_val * (pr_v - pb_v)
-                        qmax = qb + (j_val * pb_v) / 1.8
+                            vogel_part = 1.0 - 0.2 * (pwf_test / pb_eff) - 0.8 * ((pwf_test / pb_eff) ** 2)
+                            j_val = q_test / ((pr_v - pb_eff) + (pb_eff / 1.8) * vogel_part)
+                        qb = j_val * (pr_v - pb_eff)
+                        qmax = qb + (j_val * pb_eff) / 1.8
                         q_arr = np.where(
-                            pwf_arr >= pb_v,
+                            pwf_arr >= pb_eff,
                             j_val * (pr_v - pwf_arr),
-                            qb + (j_val * pb_v / 1.8) * (1.0 - 0.2 * (pwf_arr / pb_v) - 0.8 * ((pwf_arr / pb_v) ** 2)),
+                            qb + (j_val * pb_eff / 1.8) * (1.0 - 0.2 * (pwf_arr / pb_eff) - 0.8 * ((pwf_arr / pb_eff) ** 2)),
                         )
                         mode_txt = L("Undersaturated (Composite IPR)", "غير مشبع (IPR مركب)")
 
@@ -1215,37 +1297,38 @@ with TABS[6]:
                     fig = go.Figure()
                     fig.add_trace(go.Scatter(x=q_arr, y=pwf_arr, mode="lines", name="IPR", line=dict(color=COLORS["green"], width=3)))
                     fig.add_trace(go.Scatter(x=[q_test], y=[pwf_test], mode="markers", name=L("Test point", "نقطة الاختبار"), marker=dict(color=COLORS["rose"], size=11)))
-                    if pr_v > pb_v > 0:
-                        fig.add_hline(y=pb_v, line_dash="dash", line_color=COLORS["amber"], annotation_text="Pb")
+                    if pr_v > pb_eff > 0:
+                        fig.add_hline(y=pb_eff, line_dash="dash", line_color=COLORS["amber"], annotation_text="Pb")
                     fig.update_xaxes(title_text="Rate (STB/D)")
                     fig.update_yaxes(title_text="Pwf (psi)")
                     plotly_chart(fig, 360)
                 else:
                     st.error(L("Pwf must be lower than reservoir pressure.", "يجب أن يكون Pwf أقل من ضغط المكمن."))
 
-    # 02 — Horizontal-well productivity · Joshi
+    # 02 — Horizontal-well productivity · Joshi (Standard rw = 0.328 ft)
     with st.expander(L("02  Horizontal-well productivity · Joshi", "02  إنتاجية البئر الأفقي · جوشي")):
-        c = st.columns(5)
+        st.caption(L("Assumes standard wellbore radius rw = 0.328 ft.", "تعتمد نصف قطر البئر القياسي rw = 0.328 قدم."))
+        c = st.columns(4)
         kh_j = c[0].number_input(L("Horizontal kh (md)", "النفاذية الأفقية kh (md)"), value=None, min_value=0.001, placeholder="50", key="j_kh")
         kv_j = c[1].number_input(L("Vertical kv (md)", "النفاذية الرأسية kv (md)"), value=None, min_value=0.001, placeholder="5", key="j_kv")
         h_j = c[2].number_input(L("Reservoir height h (ft)", "سماكة المكمن h (قدم)"), value=None, min_value=1.0, placeholder="40", key="j_h")
         L_j = c[3].number_input(L("Horizontal length L (ft)", "طول القطاع الأفقي L (قدم)"), value=None, min_value=10.0, placeholder="2000", key="j_l")
-        bo_j = c[4].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="j_bo")
         c = st.columns(4)
         re_j = c[0].number_input(L("Drainage radius re (ft)", "نصف قطر التصريف re (قدم)"), value=None, min_value=10.0, placeholder="1500", key="j_re")
-        rw_j = c[1].number_input(L("Wellbore radius rw (ft)", "نصف قطر البئر rw (قدم)"), value=None, min_value=0.05, placeholder="0.328", key="j_rw")
-        mu_j = c[2].number_input(L("Oil viscosity μo (cP)", "لزوجة الزيت μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="j_mu")
+        mu_j = c[1].number_input(L("Oil viscosity μo (cP)", "لزوجة الزيت μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="j_mu")
+        bo_j = c[2].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="j_bo")
         dP_j = c[3].number_input(L("Drawdown ΔP (psi)", "هبوط الضغط ΔP (psi)"), value=None, min_value=1.0, placeholder="500", key="j_dp")
         if run_module("tool_joshi", run_label):
-            if check_required({"kh": kh_j, "kv": kv_j, "h": h_j, "L": L_j, "Bo": bo_j, "re": re_j, "rw": rw_j, "μo": mu_j, "ΔP": dP_j}):
+            if check_required({"kh": kh_j, "kv": kv_j, "h": h_j, "L": L_j, "re": re_j, "μo": mu_j, "Bo": bo_j, "ΔP": dP_j}):
+                rw_std = 0.328
                 beta = np.sqrt(kh_j / kv_j)
                 a_j = (L_j / 2.0) * ((0.5 + np.sqrt(0.25 + (2.0 * re_j / L_j) ** 4)) ** 0.5)
-                if a_j <= L_j / 2.0 or (beta * h_j) <= (2.0 * rw_j) or re_j <= rw_j:
-                    st.error(L("Invalid geometry: verify re > rw and β·h > 2·rw.", "الأبعاد الهندسية غير صالحة: تحقق من أن re > rw و β·h > 2·rw."))
+                if a_j <= L_j / 2.0 or (beta * h_j) <= (2.0 * rw_std):
+                    st.error(L("Invalid geometry: verify reservoir dimensions.", "الأبعاد الهندسية غير صالحة."))
                 else:
-                    denom_h = np.log((a_j + np.sqrt(a_j ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / (2.0 * rw_j))
+                    denom_h = np.log((a_j + np.sqrt(a_j ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / (2.0 * rw_std))
                     Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * denom_h)
-                    Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * np.log(re_j / rw_j))
+                    Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * np.log(re_j / rw_std))
                     show_metrics([
                         (L("Horizontal-well rate", "معدل البئر الأفقي"), f"{Qh:,.0f}", "STB/D", COLORS["blue"]),
                         (L("Equivalent vertical-well rate", "معدل بئر رأسي مكافئ"), f"{Qv:,.0f}", "STB/D", "#a78bfa"),
@@ -1256,9 +1339,9 @@ with TABS[6]:
     with st.expander(L("03  Nodal analysis · IPR / VLP", "03  التحليل العقدي · IPR / VLP")):
         c = st.columns(5)
         pr_n = c[0].number_input(L("Reservoir pressure Pr (psi)", "ضغط المكمن Pr (psi)"), value=None, min_value=1.0, placeholder="2500", key="n_pr")
-        pi_n = c[1].number_input(L("Productivity index PI (STB/D/psi)", "دليل الإنتاجية PI"), value=None, min_value=0.01, placeholder="2.5", key="n_pi")
-        pwh_n = c[2].number_input(L("Tubing-head pressure THP (psi)", "ضغط رأس البئر THP (psi)"), value=None, min_value=0.0, placeholder="200", key="n_pwh")
-        tvd_n = c[3].number_input(L("True vertical depth TVD (ft)", "العمق الرأسي الحقيقي TVD (قدم)"), value=None, min_value=10.0, placeholder="5000", key="n_tvd")
+        pi_n = c[1].number_input(L("Productivity index PI", "دليل الإنتاجية PI"), value=None, min_value=0.01, placeholder="2.5", key="n_pi")
+        pwh_n = c[2].number_input(L("Tubing-head pressure THP", "ضغط رأس البئر THP"), value=None, min_value=0.0, placeholder="200", key="n_pwh")
+        tvd_n = c[3].number_input(L("True vertical depth TVD (ft)", "العمق الرأسي TVD (قدم)"), value=None, min_value=10.0, placeholder="5000", key="n_tvd")
         sg_n = c[4].number_input(L("Fluid specific gravity", "الكثافة النوعية للمائع"), value=None, min_value=0.2, max_value=1.5, placeholder="0.85", key="n_sg")
         if run_module("tool_nodal", run_label):
             if check_required({"Pr": pr_n, "PI": pi_n, "THP": pwh_n, "TVD": tvd_n, "SG": sg_n}):
@@ -1286,26 +1369,23 @@ with TABS[6]:
                 fig.update_yaxes(title_text="Pressure (psi)", range=[0, pr_n + 500])
                 plotly_chart(fig, 400)
 
-    # 04 — Water coning · Critical Rate (Meyer & Garder)
+    # 04 — Water coning · Critical Rate (Meyer & Garder, standard re=1000, rw=0.328)
     with st.expander(L("04  Water coning · critical rate (Meyer & Garder)", "04  التكوّن المخروطي للماء · معدل الإنتاج الحرج")):
-        c = st.columns(4)
+        st.caption(L("Uses standard drainage geometry (re = 1,000 ft, rw = 0.328 ft).", "تعتمد الأبعاد القياسية للتصريف (re = 1000 قدم، rw = 0.328 قدم)."))
+        c = st.columns(3)
         kh_w = c[0].number_input(L("Effective oil permeability ko (md)", "النفاذية الفعالة للزيت ko (md)"), value=None, min_value=0.01, placeholder="50", key="c_kh")
         h_w = c[1].number_input(L("Oil-column thickness h (ft)", "سماكة عمود الزيت h (قدم)"), value=None, min_value=1.0, placeholder="50", key="c_h")
         hp_w = c[2].number_input(L("Perforated interval hp (ft)", "طول الفترة المثقوبة hp (قدم)"), value=None, min_value=0.5, placeholder="20", key="c_hp")
-        sg_w = c[3].number_input(L("Density contrast Δρ (g/cc)", "فرق الكثافة Δρ (g/cc)"), value=None, min_value=0.01, placeholder="0.25", key="c_sg")
-        c = st.columns(4)
-        mu_w = c[0].number_input(L("Oil viscosity μo (cP)", "لزوجة الزيت μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="c_mu")
-        bo_w = c[1].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="c_bo")
-        re_w = c[2].number_input(L("Drainage radius re (ft)", "نصف قطر التصريف re (قدم)"), value=None, min_value=10.0, placeholder="1000", key="c_re")
-        rw_w = c[3].number_input(L("Wellbore radius rw (ft)", "نصف قطر البئر rw (قدم)"), value=None, min_value=0.05, placeholder="0.328", key="c_rw")
+        c = st.columns(3)
+        sg_w = c[0].number_input(L("Density contrast Δρ (g/cc)", "فرق الكثافة Δρ (g/cc)"), value=None, min_value=0.01, placeholder="0.25", key="c_sg")
+        mu_w = c[1].number_input(L("Oil viscosity μo (cP)", "لزوجة الزيت μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="c_mu")
+        bo_w = c[2].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="c_bo")
         if run_module("tool_coning", run_label):
-            if check_required({"ko": kh_w, "h": h_w, "hp": hp_w, "Δρ": sg_w, "μo": mu_w, "Bo": bo_w, "re": re_w, "rw": rw_w}):
+            if check_required({"ko": kh_w, "h": h_w, "hp": hp_w, "Δρ": sg_w, "μo": mu_w, "Bo": bo_w}):
                 if hp_w >= h_w:
                     st.error(L("Perforated interval hp must be less than oil-column thickness h.", "يجب أن تكون الفترة المثقوبة hp أقل من سماكة عمود الزيت h."))
-                elif re_w <= rw_w:
-                    st.error(L("Drainage radius re must exceed wellbore radius rw.", "يجب أن يكون re أكبر من rw."))
                 else:
-                    Qc = (0.001535 * kh_w * sg_w * (h_w ** 2 - hp_w ** 2)) / (mu_w * bo_w * np.log(re_w / rw_w))
+                    Qc = (0.001535 * kh_w * sg_w * (h_w ** 2 - hp_w ** 2)) / (mu_w * bo_w * np.log(1000.0 / 0.328))
                     show_metrics([(L("Critical oil rate before water coning", "معدل الزيت الحرج قبل التكوّن المخروطي للماء"), f"{Qc:,.1f}", "STB/D", COLORS["amber"])])
 
     # 05 — Gas material balance · P/Z
@@ -1342,8 +1422,8 @@ with TABS[6]:
             except (ValueError, TypeError, np.linalg.LinAlgError):
                 st.error(L("Enter valid, distinct pressure and Gp points.", "أدخل نقاط ضغط وGp صالحة ومختلفة."))
 
-    # 06 — Horner pressure build-up test (k & Skin)
-    with st.expander(L("06  Horner pressure build-up test (k & Skin)", "06  اختبار تراكم الضغط بطريقة هورنر (النفاذية والقشرة)")):
+    # 06 — Horner pressure build-up test (Clean 5 inputs + optional Skin toggle)
+    with st.expander(L("06  Horner pressure build-up test", "06  اختبار تراكم الضغط بطريقة هورنر")):
         c = st.columns(5)
         q_h = c[0].number_input(L("Rate before shut-in q (STB/D)", "معدل الإنتاج قبل الإغلاق q"), value=None, min_value=0.1, placeholder="500", key="h_q")
         bo_h = c[1].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.2", key="h_bo")
@@ -1351,19 +1431,24 @@ with TABS[6]:
         h_h = c[3].number_input(L("Net pay h (ft)", "صافي السماكة h (قدم)"), value=None, min_value=0.5, placeholder="40", key="h_h")
         slope_h = c[4].number_input(L("Horner slope m (psi/cycle)", "ميل هورنر m (psi/cycle)"), value=None, min_value=0.01, placeholder="50", key="h_m")
 
-        st.caption(L("Optional inputs below to also calculate Skin Factor (s):", "مدخلات اختيارية أدناه لحساب معامل القشرة (Skin Factor) أيضاً:"))
-        c = st.columns(5)
-        p1hr = c[0].number_input(L("P1hr (psi)", "الضغط عند ساعة P1hr (psi)"), value=None, placeholder="2500", key="h_p1")
-        pwf0 = c[1].number_input(L("Pwf at shut-in (psi)", "ضغط القاع لحظة الإغلاق Pwf"), value=None, placeholder="2100", key="h_pwf0")
-        phi_h = c[2].number_input(L("Porosity φ (v/v)", "المسامية φ (كسر)"), value=None, min_value=0.01, max_value=0.5, placeholder="0.15", key="h_phi")
-        ct_h = c[3].number_input(L("Total comp. ct (1/psi)", "الانضغاطية الكلية ct"), value=None, min_value=1e-7, format="%.2e", placeholder="1.5e-5", key="h_ct")
-        rw_h = c[4].number_input(L("Wellbore radius rw (ft)", "نصف قطر البئر rw (قدم)"), value=None, min_value=0.05, placeholder="0.328", key="h_rw")
+        calc_skin = st.checkbox(L("Also calculate Skin Factor (s)", "حساب معامل القشرة (Skin Factor) أيضاً"), value=False, key="h_calc_skin")
+        p1hr = pwf0 = phi_h = ct_h = rw_h = None
+        if calc_skin:
+            c = st.columns(5)
+            p1hr = c[0].number_input(L("P1hr (psi)", "الضغط عند ساعة P1hr"), value=None, placeholder="2500", key="h_p1")
+            pwf0 = c[1].number_input(L("Pwf at shut-in (psi)", "ضغط القاع لحظة الإغلاق Pwf"), value=None, placeholder="2100", key="h_pwf0")
+            phi_h = c[2].number_input(L("Porosity φ (v/v)", "المسامية φ (كسر)"), value=None, min_value=0.01, max_value=0.5, placeholder="0.15", key="h_phi")
+            ct_h = c[3].number_input(L("Total comp. ct (1/psi)", "الانضغاطية الكلية ct"), value=None, min_value=1e-7, format="%.2e", placeholder="1.5e-5", key="h_ct")
+            rw_h = c[4].number_input(L("Wellbore radius rw (ft)", "نصف قطر البئر rw"), value=None, min_value=0.05, placeholder="0.328", key="h_rw")
 
         if run_module("tool_horner", run_label):
-            if check_required({"q": q_h, "Bo": bo_h, "μ": mu_h, "h": h_h, "m": slope_h}):
+            req = {"q": q_h, "Bo": bo_h, "μ": mu_h, "h": h_h, "m": slope_h}
+            if calc_skin:
+                req.update({"P1hr": p1hr, "Pwf": pwf0, "φ": phi_h, "ct": ct_h, "rw": rw_h})
+            if check_required(req):
                 k_val = (162.6 * q_h * bo_h * mu_h) / (abs(slope_h) * h_h)
                 metrics = [(L("Permeability k (Horner)", "النفاذية k من تحليل هورنر"), f"{k_val:.2f}", "md", COLORS["green"])]
-                if all(v is not None for v in [p1hr, pwf0, phi_h, ct_h, rw_h]):
+                if calc_skin:
                     skin_val = 1.151 * (((p1hr - pwf0) / abs(slope_h)) - np.log10(k_val / (phi_h * mu_h * ct_h * (rw_h ** 2))) + 3.23)
                     dp_skin = 0.869 * abs(slope_h) * skin_val
                     metrics.append((L("Skin factor, s", "معامل القشرة s"), f"{skin_val:.2f}", "", COLORS["amber"]))
@@ -1394,26 +1479,26 @@ with TABS[6]:
                     fig.update_yaxes(title_text=L("Water fractional flow, fw", "الكسر الجاري للماء fw"), range=[0, 1])
                     plotly_chart(fig, 380)
 
-    # 08 — Radial flow · Darcy (PSS)
+    # 08 — Radial flow · Darcy (PSS, standard rw = 0.328 ft)
     with st.expander(L("08  Radial flow · Darcy (Pseudo-Steady State)", "08  الجريان الشعاعي · دارسي")):
-        c = st.columns(5)
+        st.caption(L("Assumes standard wellbore radius rw = 0.328 ft.", "تعتمد نصف قطر البئر القياسي rw = 0.328 قدم."))
+        c = st.columns(4)
         k_d = c[0].number_input(L("Permeability k (md)", "النفاذية k (md)"), value=None, min_value=0.001, placeholder="50", key="d_k")
         h_d = c[1].number_input(L("Net pay h (ft)", "صافي السماكة h (قدم)"), value=None, min_value=0.5, placeholder="30", key="d_h")
         pr_d = c[2].number_input(L("Avg reservoir Pr (psi)", "ضغط المكمن Pr (psi)"), value=None, min_value=1.0, placeholder="2500", key="d_pr")
         pwf_d = c[3].number_input(L("Flowing Pwf (psi)", "ضغط القاع المتدفق Pwf (psi)"), value=None, min_value=0.0, placeholder="1500", key="d_pwf")
-        mu_d = c[4].number_input(L("Viscosity μo (cP)", "اللزوجة μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="d_mu")
         c = st.columns(4)
-        bo_d = c[0].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="d_bo")
-        re_d = c[1].number_input(L("Drainage radius re (ft)", "نصف قطر التصريف re (قدم)"), value=None, min_value=10.0, placeholder="1490", key="d_re")
-        rw_d = c[2].number_input(L("Wellbore radius rw (ft)", "نصف قطر البئر rw (قدم)"), value=None, min_value=0.05, placeholder="0.328", key="d_rw")
+        mu_d = c[0].number_input(L("Viscosity μo (cP)", "اللزوجة μo (cP)"), value=None, min_value=0.01, placeholder="1.2", key="d_mu")
+        bo_d = c[1].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="d_bo")
+        re_d = c[2].number_input(L("Drainage radius re (ft)", "نصف قطر التصريف re (قدم)"), value=None, min_value=10.0, placeholder="1490", key="d_re")
         skin_d = c[3].number_input(L("Skin factor s", "معامل القشرة s"), value=None, placeholder="2.0", key="d_skin")
         if run_module("tool_darcy", run_label):
-            if check_required({"k": k_d, "h": h_d, "Pr": pr_d, "Pwf": pwf_d, "μo": mu_d, "Bo": bo_d, "re": re_d, "rw": rw_d, "Skin": skin_d}):
-                denom_d = np.log(re_d / rw_d) - 0.75 + skin_d
+            if check_required({"k": k_d, "h": h_d, "Pr": pr_d, "Pwf": pwf_d, "μo": mu_d, "Bo": bo_d, "re": re_d, "Skin": skin_d}):
+                denom_d = np.log(re_d / 0.328) - 0.75 + skin_d
                 if pr_d <= pwf_d:
                     st.error(L("Pr must exceed Pwf.", "يجب أن يكون Pr أكبر من Pwf."))
-                elif re_d <= rw_d or denom_d <= 0:
-                    st.error(L("Check re > rw and ln(re/rw) - 0.75 + s > 0.", "تحقق من أن re > rw وأن المقام موجب."))
+                elif denom_d <= 0:
+                    st.error(L("Check ln(re/0.328) - 0.75 + s > 0.", "تحقق من أن المقام موجب."))
                 else:
                     q_darcy = (7.08e-3 * k_d * h_d * (pr_d - pwf_d)) / (mu_d * bo_d * denom_d)
                     show_metrics([(L("Theoretical radial-flow rate", "معدل الجريان الشعاعي النظري"), f"{q_darcy:,.2f}", "STB/D", COLORS["blue"])])
@@ -1470,15 +1555,14 @@ with TABS[6]:
                         (L("Oil density", "كثافة الزيت"), f"{sg_conv_in * 62.4:.2f}", "lb/ft³", COLORS["amber"]),
                     ])
 
-    # 12 — Wellhead Choke Rate · Gilbert's Equation
+    # 12 — Wellhead Choke Rate · Gilbert's Equation (Clean 4 core inputs)
     with st.expander(L("12  Wellhead choke rate · Gilbert's equation", "12  حساب معدل الإنتاج من الخانق · معادلة غيلبرت")):
-        st.caption(L("Critical (sonic) two-phase flow through a wellhead choke: qL = (Pwh × S^b) / (C × GLR^a). Valid when P_downstream / Pwh ≤ 0.55–0.70.", "التدفق الحرج ثنائي الطور عبر الخانق السطحي: qL = (Pwh × S^b) / (C × GLR^a). تُطبَّق عند تحقق شرط التدفق الحرج (الضغط بعد الخانق ≤ 55%–70% من Pwh)."))
-        c = st.columns(5)
+        st.caption(L("Critical two-phase choke flow: qL = (Pwh × S^b) / (C × GLR^a). Valid when P_downstream / Pwh ≤ 0.55–0.70.", "التدفق الحرج عبر الخانق السطحي: qL = (Pwh × S^b) / (C × GLR^a). تُطبَّق عند تحقق شرط التدفق الحرج."))
+        c = st.columns(4)
         choke_corr = c[0].selectbox(L("Correlation", "المعادلة"), ["Gilbert (1954)", "Baxendell (1958)", "Ros (1960)", "Achong (1961)"], key="chk_corr")
         pwh_chk = c[1].number_input(L("Flowing WHP, Pwh (psi)", "ضغط رأس البئر Pwh (psi)"), value=None, min_value=1.0, placeholder="500", key="chk_pwh")
         s_chk = c[2].number_input(L("Choke size S (in 1/64\")", "مقاس الخانق S (بمضاعفات 1/64 بوصة)"), value=None, min_value=1.0, max_value=256.0, step=1.0, placeholder="32", key="chk_s")
         glr_chk = c[3].number_input(L("GLR (scf/STB)", "نسبة الغاز للسائل GLR (scf/STB)"), value=None, min_value=1.0, placeholder="500", key="chk_glr")
-        wc_chk = c[4].number_input(L("Water cut (%) — optional", "القطع المائي (%) — اختياري"), value=None, min_value=0.0, max_value=100.0, placeholder="0", key="chk_wc")
 
         if run_module("tool_gilbert", run_label):
             if check_required({"Pwh": pwh_chk, "Choke Size S": s_chk, "GLR": glr_chk}):
@@ -1490,18 +1574,10 @@ with TABS[6]:
                 }
                 c_coef, a_exp, b_exp = corr_params[choke_corr]
                 q_liq = (pwh_chk * (s_chk ** b_exp)) / (c_coef * (glr_chk ** a_exp))
-                wc_frac = (wc_chk or 0.0) / 100.0
-                q_oil_est = q_liq * (1.0 - wc_frac)
-                q_wat_est = q_liq * wc_frac
-                metrics = [
+                show_metrics([
                     (L("Liquid rate, qL", "معدل السائل الكلي qL"), f"{q_liq:,.1f}", "STB/D", COLORS["green"]),
                     (L("Choke diameter", "قطر الخانق الفعلي"), f"{s_chk / 64.0:.3f}", "in", COLORS["blue"]),
-                ]
-                if wc_chk is not None:
-                    metrics.append((L("Estimated oil rate, qo", "معدل الزيت التقديري qo"), f"{q_oil_est:,.1f}", "STB/D", COLORS["amber"]))
-                    metrics.append((L("Estimated water rate, qw", "معدل الماء التقديري qw"), f"{q_wat_est:,.1f}", "STB/D", COLORS["teal"]))
-                show_metrics(metrics)
-
+                ])
                 s_range = np.linspace(max(4.0, s_chk * 0.4), min(128.0, s_chk * 1.6), 40)
                 q_range = (pwh_chk * (s_range ** b_exp)) / (c_coef * (glr_chk ** a_exp))
                 fig = go.Figure()
@@ -1512,64 +1588,14 @@ with TABS[6]:
                 fig.update_layout(title=L("Choke performance sensitivity", "حساسية الإنتاج لمقاس الخانق"))
                 plotly_chart(fig, 360)
 
-    # 13 — Hydrostatic Pressure & Well Control (Kick / Blowout Prevention)
-    with st.expander(L("13  Hydrostatic pressure & well control (Kick / Blowout)", "13  الضغط الهيدروستاتيكي والتحكم بالآبار (منع الـ Kick والـ Blowout)")):
-        st.caption(L("Primary well control: Ph = 0.052 × MW × TVD. Safe drilling requires Pf < Ph < Pfrac. Optionally enter Pore Pressure, Fracture Pressure, Trip Margin, or SIDPP to compute Required & Kill Mud Weight.", "التحكم الأولي بالبئر: Ph = 0.052 × MW × TVD. يتطلب الحفر الآمن بقاء الضغط الهيدروستاتيكي داخل نافذة الطفلة (Pf < Ph < Pfrac). يمكنك إدخال ضغط المسام أو التكسير أو SIDPP لحساب وزن الطفلة المطلوب أو طفلة القتل."))
-        c = st.columns(3)
-        mw_wc = c[0].number_input(L("Mud weight MW (ppg)", "وزن الطفلة MW (ppg)"), value=None, min_value=1.0, max_value=25.0, step=0.1, placeholder="10.5", key="wc_mw")
-        tvd_wc = c[1].number_input(L("True vertical depth TVD (ft)", "العمق الرأسي الحقيقي TVD (قدم)"), value=None, min_value=10.0, step=100.0, placeholder="8500", key="wc_tvd")
-        pf_wc = c[2].number_input(L("Formation pore pressure Pf (psi) — optional", "ضغط مسام التكوين Pf (psi) — اختياري"), value=None, min_value=0.0, step=50.0, placeholder="4400", key="wc_pf")
-
-        c = st.columns(3)
-        pfrac_wc = c[0].number_input(L("Fracture pressure Pfrac (psi) — optional", "ضغط تكسير الطبقة Pfrac (psi) — اختياري"), value=None, min_value=0.0, step=50.0, placeholder="5800", key="wc_pfrac")
-        margin_wc = c[1].number_input(L("Safety / trip margin (psi) — optional", "هامش الأمان Overbalance (psi) — اختياري"), value=None, min_value=0.0, step=25.0, placeholder="150", key="wc_margin")
-        sidpp_wc = c[2].number_input(L("SIDPP on kick (psi) — optional", "ضغط إغلاق مواسير الحفر SIDPP (psi) — اختياري"), value=None, min_value=0.0, step=10.0, placeholder="300", key="wc_sidpp")
-
-        if run_module("tool_hydrostatic", run_label):
-            if check_required({"MW": mw_wc, "TVD": tvd_wc}):
-                ph_val = 0.052 * mw_wc * tvd_wc
-                grad_val = 0.052 * mw_wc
-                metrics = [
-                    (L("Hydrostatic pressure, Ph", "الضغط الهيدروستاتيكي Ph"), f"{ph_val:,.1f}", "psi", COLORS["blue"]),
-                    (L("Pressure gradient", "تدرج الضغط"), f"{grad_val:.4f}", "psi/ft", COLORS["teal"]),
-                ]
-
-                if pf_wc is not None:
-                    overbal = ph_val - pf_wc
-                    mw_req = (pf_wc + (margin_wc or 0.0)) / (0.052 * tvd_wc)
-                    metrics.append((L("Overbalance (Ph − Pf)", "فرق الأمان (Ph − Pf)"), f"{overbal:+,.1f}", "psi", COLORS["green"] if overbal > 0 else COLORS["rose"]))
-                    metrics.append((L("Required mud weight", "وزن الطفلة المطلوب"), f"{mw_req:.2f}", "ppg", COLORS["amber"]))
-
-                if sidpp_wc is not None and sidpp_wc > 0:
-                    kmw = mw_wc + (sidpp_wc / (0.052 * tvd_wc))
-                    pf_kick = ph_val + sidpp_wc
-                    metrics.append((L("Kill mud weight, KMW", "وزن طفلة القتل KMW"), f"{kmw:.2f}", "ppg", COLORS["rose"]))
-                    st.warning(L(f"Kick analysis: Estimated formation pressure = {pf_kick:,.1f} psi · Kill Mud Weight = {kmw:.2f} ppg.", f"تحليل الـ Kick: ضغط التكوين التقديري = {pf_kick:,.1f} psi · وزن طفلة القتل المطلوب = {kmw:.2f} ppg."))
-
-                show_metrics(metrics)
-
-                if pf_wc is not None:
-                    if ph_val <= pf_wc:
-                        st.error(L("UNDERBALANCED — KICK / BLOWOUT RISK! Hydrostatic pressure is below or equal to pore pressure.", "حالة نقص موازنة (Underbalanced) — خطر حدوث Kick أو Blowout! الضغط الهيدروستاتيكي أقل من أو يساوي ضغط المسام."))
-                    elif pfrac_wc is not None and ph_val >= pfrac_wc:
-                        st.error(L("EXCEEDS FRACTURE PRESSURE — LOST CIRCULATION RISK! Hydrostatic pressure exceeds fracture pressure.", "تجاوز ضغط التكسير — خطر فقدان الطفلة (Lost Circulation)! الضغط الهيدروستاتيكي أعلى من ضغط تكسير الطبقة."))
-                    else:
-                        st.success(L("OVERBALANCED — SAFE MUD WINDOW. Hydrostatic pressure is safely controlling formation fluids.", "حالة موازنة آمنة (Safe Mud Window) — الضغط الهيدروستاتيكي يمنع تدفق موائع المكمن بأمان."))
-
-                depths = np.linspace(0.0, tvd_wc, 40)
-                ph_profile = 0.052 * mw_wc * depths
-                fig = go.Figure()
-                fig.add_trace(go.Scatter(x=ph_profile, y=depths, mode="lines", name=L("Hydrostatic pressure Ph", "الضغط الهيدروستاتيكي Ph"), line=dict(color=COLORS["blue"], width=3)))
-                if pf_wc is not None:
-                    fig.add_trace(go.Scatter(x=[pf_wc], y=[tvd_wc], mode="markers", name=L("Pore pressure Pf", "ضغط المسام Pf"), marker=dict(color=COLORS["rose"], size=12, symbol="diamond")))
-                if pfrac_wc is not None:
-                    fig.add_trace(go.Scatter(x=[pfrac_wc], y=[tvd_wc], mode="markers", name=L("Fracture pressure Pfrac", "ضغط التكسير Pfrac"), marker=dict(color=COLORS["amber"], size=12, symbol="triangle-up")))
-                fig.update_yaxes(autorange="reversed", title_text="TVD (ft)")
-                fig.update_xaxes(title_text=L("Pressure (psi)", "الضغط (psi)"))
-                fig.update_layout(title=L("Hydrostatic pressure profile & mud window", "مخطط الضغط الهيدروستاتيكي ونافذة الطفلة"))
-                plotly_chart(fig, 380)
-
 # -----------------------------------------------------------------------------
-# Footer
+# Footer (Prominent developer credit for Nasr Balash)
 # -----------------------------------------------------------------------------
-st.markdown(f'<footer class="sr-footer">{logo_img(22)}<span>{L("Sirte Oil Company · Reservoir Engineering Department", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن")}<br>{L("Powered by Nasr Balash · Engineering review by Mohsen Ali · Reservoir Atlas V2.2", "تطوير نصر بلاش · المراجعة الهندسية محسن علي · أطلس المكامن V2.2")}</span></footer>', unsafe_allow_html=True)
+st.markdown(
+    f'''<footer class="sr-footer">
+        <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
+        <div class="sr-footer-org">{logo_img(22)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.3", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.3")}</span></div>
+        <div class="sr-footer-review">{L("Technical Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
+    </footer>''',
+    unsafe_allow_html=True,
+)
