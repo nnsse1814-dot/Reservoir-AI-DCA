@@ -780,7 +780,7 @@ def prod_uploader(key: str) -> None:
 
 
 # =============================================================================
-# WORKSPACE 01 — PRODUCTION & SURVEILLANCE (OFM Scope)
+# WORKSPACE 01 — PRODUCTION & SURVEILLANCE (OFM Scope) — UPDATED
 # =============================================================================
 if active_ws == "ws_prod":
     section_header(
@@ -850,7 +850,6 @@ if active_ws == "ws_prod":
                     st.error(L("Map production date and oil column.", "اربط عمود التاريخ وعمود الزيت."))
                 else:
                     work = active_df.copy()
-                    # If Field Roll-up on multi-well file, aggregate by date first
                     if well_col != "None" and st.session_state.get("ws1_well_sel", "").startswith(("ALL", "جميع")):
                         work[date_c] = pd.to_datetime(work[date_c], errors="coerce")
                         agg_cols = [c for c in [oil_c, wat_c, gas_c] if c != "None"]
@@ -893,35 +892,36 @@ if active_ws == "ws_prod":
                         tlbl = L("6-mo median", "وسيط 6 أشهر") if q_mode != "daily" else L("30-d median", "وسيط 30 يوماً")
                         pdf, psm = (p, sm) if out_act == "flag" else (cleaned, sm_c)
                         fig = make_subplots(
-                            rows=2, cols=2, vertical_spacing=.16, horizontal_spacing=.10,
+                            rows=2, cols=2, vertical_spacing=.16, horizontal_spacing=.11,
                             subplot_titles=(L("Oil rate (STB/D)", "معدل الزيت (STB/D)"), L("Water cut (%)", "القطع المائي (%)"),
                                             L("GOR (Gas unit / STB)", "نسبة الغاز للزيت GOR (وحدة الغاز/STB)"), L("Cumulative oil Np (STB)", "التراكمي Np (STB)")),
                         )
                         fig.add_trace(go.Scatter(x=pdf.index, y=pdf["q_o"], mode="markers", name="qo", marker=dict(color="#8494aa", size=4, opacity=.45)), 1, 1)
                         fig.add_trace(go.Scatter(x=psm.index, y=psm["q_o"], mode="lines", name=tlbl, line=dict(color=COLORS["green"], width=2.4)), 1, 1)
-                        fig.update_yaxes(type="log", title_text="STB/D", row=1, col=1)
+                        fig.update_yaxes(type="log", title_text="STB/D", automargin=True, row=1, col=1)
 
                         fig.add_trace(go.Scatter(x=pdf.index, y=pdf["WC"] * 100, mode="markers", name="WC", marker=dict(color="#8494aa", size=4, opacity=.42)), 1, 2)
                         fig.add_trace(go.Scatter(x=psm.index, y=psm["WC"] * 100, mode="lines", name="WC trend", line=dict(color=COLORS["blue"], width=2.4)), 1, 2)
-                        fig.update_yaxes(range=[0, 105], title_text="%", row=1, col=2)
+                        fig.update_yaxes(range=[0, 105], title_text="%", automargin=True, row=1, col=2)
 
                         fig.add_trace(go.Scatter(x=pdf.index, y=pdf["GOR"], mode="markers", name="GOR", marker=dict(color="#8494aa", size=4, opacity=.45)), 2, 1)
                         fig.add_trace(go.Scatter(x=psm.index, y=psm["GOR"], mode="lines", name="GOR trend", line=dict(color=COLORS["amber"], width=2.4)), 2, 1)
-                        fig.update_yaxes(title_text=L("Gas unit / STB", "وحدة الغاز/STB"), row=2, col=1)
+                        fig.update_yaxes(title_text=L("Gas unit / STB", "وحدة الغاز/STB"), automargin=True, row=2, col=1)
                         if out_act == "flag":
                             outs = p[p["out_GOR"]]
                             fig.add_trace(go.Scatter(x=outs.index, y=outs["GOR"], mode="markers", name="Outliers", marker=dict(color=COLORS["rose"], symbol="x", size=6)), 2, 1)
 
                         fig.add_trace(go.Scatter(x=pdf.index, y=pdf["Np"], mode="lines", name="Np", line=dict(color=COLORS["blue"], width=2.2), fill="tozeroy"), 2, 2)
-                        fig.update_layout(height=660, hovermode="x unified")
+                        fig.update_yaxes(title_text="STB", automargin=True, row=2, col=2)
+                        fig.update_xaxes(automargin=True)
+                        fig.update_layout(height=680, hovermode="x unified")
                         plotly_chart(fig)
 
                         with st.expander(L(f"Detailed error report ({len(issues_df)} rows)", f"تقرير الأخطاء المفصّل ({len(issues_df)} صف)")):
                             if issues_df.empty and n_out == 0:
                                 st.success(L("No structural errors found.", "لا توجد أخطاء هيكلية في البيانات."))
-                            else:
-                                if not issues_df.empty:
-                                    st.dataframe(issues_df, width="stretch", height=220, hide_index=True)
+                            elif not issues_df.empty:
+                                st.dataframe(issues_df, width="stretch", height=220, hide_index=True)
 
                         clean_exp = pd.DataFrame({
                             "Date": cleaned.index.strftime("%Y-%m-%d"),
@@ -952,7 +952,6 @@ if active_ws == "ws_prod":
                 if "None" in [d_c, o_c, w_c]:
                     st.warning(L("Map Date, Oil, and Water columns in 'Data QC & Cleaner' first.", "اربط أعمدة التاريخ والزيت والماء في التبويب الأول أولاً."))
                 else:
-                    # Multi-well ranking table if well_col mapped
                     if well_col != "None":
                         subsection(L("Multi-Well Performance Ranking", "جدول ترتيب أداء الآبار"))
                         rw_df = raw_df.copy()
@@ -991,7 +990,6 @@ if active_ws == "ws_prod":
                         dwor_dt = np.gradient(wor_sm, t_days)
                         pos_d = dwor_dt > 1e-9
 
-                        # Diagnose late-time log-log slope of WOR'
                         diag_txt = L("Normal displacement / transitional", "إزاحة طبيعية / مرحلة انتقالية")
                         if pos_d.sum() >= 4:
                             lt_t = np.log10(t_days[pos_d][-min(10, int(pos_d.sum())):])
@@ -1013,12 +1011,12 @@ if active_ws == "ws_prod":
                         fig_ch.add_trace(go.Scatter(x=t_days, y=wor_sm, mode="lines+markers", name="WOR", line=dict(color=COLORS["blue"], width=2.5), marker=dict(size=4)))
                         if pos_d.any():
                             fig_ch.add_trace(go.Scatter(x=t_days[pos_d], y=dwor_dt[pos_d], mode="lines+markers", name="WOR' = d(WOR)/dt (+)", line=dict(color=COLORS["rose"], width=2.2, dash="dot"), marker=dict(size=4)))
-                        fig_ch.update_xaxes(type="log", title_text=L("Time since water onset (days)", "الزمن منذ ظهور الماء (أيام)"))
-                        fig_ch.update_yaxes(type="log", title_text="WOR & WOR' (1/day)")
+                        fig_ch.update_xaxes(type="log", title_text=L("Time since water onset (days)", "الزمن منذ ظهور الماء (أيام)"), automargin=True)
+                        fig_ch.update_yaxes(type="log", title_text="WOR & WOR' (1/day)", automargin=True)
                         fig_ch.update_layout(title=f"Chan Diagnostic Plot — {selected_well_lbl}")
                         plotly_chart(fig_ch, 460)
 
-        # --- Sub-tab 1.3: Arps DCA & Reserves ---
+        # --- Sub-tab 1.3: Arps DCA & Reserves (Log-axis & WC Anchor fixed) ---
         with t_dca:
             sync_choice("dca_time", all_cols, 0)
             sync_choice("dca_rate", all_cols, len(all_cols) - 1)
@@ -1076,9 +1074,11 @@ if active_ws == "ws_prod":
                     f_end = f2.date_input(L("Fit end date", "نهاية فترة التطابق"), min_value=min_d, max_value=max_d, key="dca_fit_end")
                     econ_lim = f3.number_input(L("Economic oil limit (STB/D)", "الحد الاقتصادي للزيت (STB/D)"), value=None, min_value=0.01, placeholder="100", key="dca_econ")
                     max_yrs = f4.number_input(L("Max horizon (years)", "أقصى مدة توقع (سنوات)"), value=None, min_value=1, max_value=100, step=5, placeholder="30", key="dca_yrs")
-                    g1, g2 = st.columns(2)
+
+                    g1, g2, g3 = st.columns([1, 1, 1])
                     wc_lim = g1.number_input(L("Max water cut (%) — optional", "أقصى قطع مائي (%) — اختياري"), value=None, min_value=1.0, max_value=99.9, placeholder="95.0", key="dca_wclim")
                     sc_code = g2.selectbox(L("Rate-axis scale", "مقياس محور المعدل"), SCALE_MODES, format_func=fmt_scale, key="dca_scale_code")
+                    anchor_wc = g3.checkbox(L("Anchor WC forecast to latest history", "ربط بداية توقع WC بآخر التاريخ الفعلي"), value=True, key="dca_anchor_wc")
 
                     if run_module("dca", L("Run history matching & forecast", "تشغيل المطابقة والتوقع")):
                         if check_required({L("Economic limit", "الحد الاقتصادي"): econ_lim, L("Max horizon", "أقصى مدة"): max_yrs}):
@@ -1140,13 +1140,19 @@ if active_ws == "ws_prod":
                                         wor_ok = False
                                         if w_dca != "None":
                                             wf = fdf[fdf["__wor"] > 1e-4]
+                                            hist_pos_w = hist[hist["__wor"] > 1e-4]
                                             if len(wf) >= 3 and wf["__np"].nunique() >= 2:
                                                 lnw = np.log(wf["__wor"].values)
                                                 sw_sl, sw_in = np.polyfit(wf["__np"].values, lnw, 1)
-                                                if sw_sl < 0.0:
-                                                    sw_sl = 0.0
-                                                    sw_in = float(np.median(lnw[-min(6, len(lnw)):]))
-                                                wor_f = np.exp(np.clip(sw_sl * np_fut + sw_in, -10.0, 8.0))
+                                                sw_sl = max(float(sw_sl), 0.0)
+                                                if anchor_wc and len(hist_pos_w) >= 1:
+                                                    recent_lnw = float(np.median(np.log(hist_pos_w["__wor"].values[-min(6, len(hist_pos_w)):])))
+                                                    ln_wor_fut = recent_lnw + sw_sl * (np_fut - np_h)
+                                                else:
+                                                    if sw_sl == 0.0:
+                                                        sw_in = float(np.median(lnw[-min(6, len(lnw)):]))
+                                                    ln_wor_fut = sw_sl * np_fut + sw_in
+                                                wor_f = np.exp(np.clip(ln_wor_fut, -10.0, 8.0))
                                                 wc_fut = (wor_f / (1.0 + wor_f)) * 100.0
                                                 qw_fut = q_fut * wor_f
                                                 wor_ok = True
@@ -1162,6 +1168,8 @@ if active_ws == "ws_prod":
 
                                         rem_stb, eur_stb = float(cum_r[s_idx]), np_h + float(cum_r[s_idx])
                                         ab_dt = f_dates[s_idx]
+                                        ab_iso = ab_dt.strftime("%Y-%m-%d")
+
                                         show_metrics([
                                             (L("Deff / b", "التناقص / b"), f"{deff:.1f}% / {b_o:.2f}", "", COLORS["amber"]),
                                             (L("Cum Np", "التراكمي Np"), f"{np_h / 1e6:,.2f}", "MMSTB", COLORS["violet"]),
@@ -1175,88 +1183,180 @@ if active_ws == "ws_prod":
                                             "Abandonment Date": f"{ab_dt.strftime('%Y-%m')} ({s_rsn})",
                                         })
 
+                                        # Oil rate forecast chart — explicit Scatter economic limit & explicit log range
                                         fig = go.Figure()
                                         fig.add_trace(go.Scatter(x=hist["__dt"], y=hist["__qo"], mode="markers", name=L("History", "التاريخ"), marker=dict(color="#8494aa", size=5, opacity=.45)))
                                         fig.add_trace(go.Scatter(x=fdf["__dt"], y=fdf["__qo"], mode="markers", name=L("Fit window", "نافذة التطابق"), marker=dict(color=COLORS["green"], size=6)))
                                         fig.add_trace(go.Scatter(x=fdf["__dt"], y=arps_equation(tf_m, qi_o, b_o, di_o), mode="lines", name="Arps", line=dict(color=COLORS["amber"], width=2.4, dash="dash")))
                                         fig.add_trace(go.Scatter(x=f_dates[:s_idx + 1], y=q_fut[:s_idx + 1], mode="lines", name=L("Forecast", "التوقع"), line=dict(color=COLORS["blue"], width=3)))
-                                        fig.add_hline(y=econ_lim, line_dash="dot", line_color=COLORS["rose"], annotation_text=f"Limit {econ_lim:,.0f}")
-                                        fig.update_yaxes(type="log" if sc_code == "log" else "linear", title_text="Oil Rate (STB/D)")
-                                        fig.update_xaxes(title_text=L("Date", "التاريخ"))
-                                        plotly_chart(fig, 450)
+                                        fig.add_trace(go.Scatter(
+                                            x=[hist["__dt"].iloc[0], ab_dt], y=[econ_lim, econ_lim], mode="lines",
+                                            name=f"{L('Economic limit', 'الحد الاقتصادي')} ({econ_lim:,.0f})",
+                                            line=dict(color=COLORS["rose"], dash="dot", width=2),
+                                        ))
+                                        fig.add_shape(type="line", x0=ab_iso, x1=ab_iso, y0=0, y1=1, yref="paper", line=dict(color=COLORS["rose"], dash="dash", width=1.5))
+
+                                        y_max_val = max(float(hist["__qo"].max()), float(np.max(q_fut[:s_idx + 1])), float(econ_lim)) * 1.35
+                                        y_min_val = max(min(float(hist["__qo"].quantile(0.02)), float(econ_lim)) * 0.5, 1e-2)
+                                        if y_max_val <= y_min_val:
+                                            y_max_val = y_min_val * 10.0
+
+                                        if sc_code == "log":
+                                            fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", range=[np.log10(y_min_val), np.log10(y_max_val)], automargin=True)
+                                        else:
+                                            fig.update_yaxes(type="linear", title_text="Oil Rate (STB/D)", range=[0, y_max_val], automargin=True)
+                                        fig.update_xaxes(title_text=L("Calendar Date", "التاريخ"), automargin=True)
+                                        fig.update_layout(title=L("History Match & Calendar-Date Production Forecast", "مطابقة التاريخ وتوقع الإنتاج بالتواريخ الحقيقية"))
+                                        plotly_chart(fig, 470)
 
                                         if wor_ok:
                                             fig_w = go.Figure()
-                                            fig_w.add_trace(go.Scatter(x=hist["__dt"], y=hist["__wc"], mode="markers", name="Hist WC%", marker=dict(color="#8494aa", size=4)))
-                                            fig_w.add_trace(go.Scatter(x=f_dates[:s_idx + 1], y=wc_fut[:s_idx + 1], mode="lines", name="Forecast WC%", line=dict(color=COLORS["amber"], width=2.8)))
-                                            fig_w.update_yaxes(range=[0, 105], title_text="WC (%)")
-                                            plotly_chart(fig_w, 330)
+                                            fig_w.add_trace(go.Scatter(x=hist["__dt"], y=hist["__wc"], mode="markers", name=L("Historical WC (%)", "القطع المائي التاريخي (%)"), marker=dict(color="#8494aa", size=4, opacity=0.55)))
+                                            fig_w.add_trace(go.Scatter(x=f_dates[:s_idx + 1], y=wc_fut[:s_idx + 1], mode="lines", name=L("Forecast WC (%)", "توقع القطع المائي (%)"), line=dict(color=COLORS["amber"], width=2.8)))
+                                            if wc_lim is not None:
+                                                fig_w.add_trace(go.Scatter(
+                                                    x=[hist["__dt"].iloc[0], ab_dt], y=[wc_lim, wc_lim], mode="lines",
+                                                    name=f"Max WC ({wc_lim:.0f}%)", line=dict(color=COLORS["rose"], dash="dot", width=2),
+                                                ))
+                                            fig_w.update_xaxes(title_text=L("Calendar Date", "التاريخ"), automargin=True)
+                                            fig_w.update_yaxes(range=[0, 105], title_text=L("Water Cut (%)", "القطع المائي (%)"), automargin=True)
+                                            fig_w.update_layout(title=L("Water-Cut Projection (Anchored ln WOR vs. Np)", "توقع القطع المائي (ln WOR مقابل Np)"))
+                                            plotly_chart(fig_w, 350)
 
                                         exp_d = {"Date": [d.strftime("%Y-%m-%d") for d in f_dates[:s_idx + 1]], "Forecast_Oil_STBD": np.round(q_fut[:s_idx + 1], 2), "Remaining_Cum_STB": np.round(cum_r[:s_idx + 1], 1), "Total_Cum_STB": np.round(np_fut[:s_idx + 1], 1)}
                                         if wor_ok:
+                                            exp_d["Forecast_Water_STBD"] = np.round(qw_fut[:s_idx + 1], 2)
                                             exp_d["Forecast_WC_pct"] = np.round(wc_fut[:s_idx + 1], 2)
                                         download_csv(L("Export DCA forecast (CSV)", "تصدير توقع DCA (CSV)"), pd.DataFrame(exp_d), f"DCA_{selected_well_lbl}.csv", "dca_dl")
                                     except (RuntimeError, ValueError) as exc:
                                         st.error(f"{L('Fit failed to converge', 'فشل تقارب المطابقة')}: {exc}")
 
-        # --- Sub-tab 1.4: Waterflood VRR & Hall Plot ---
+        # --- Sub-tab 1.4: Waterflood VRR & Hall Plot (Numeric-safe & Active-injection only) ---
         with t_vrr:
             subsection(L("Voidage Replacement Ratio (VRR) & Hall Plot", "نسبة تعويض الفراغ (VRR) ومخطط Hall للحقن"))
-            sync_choice("inj_col", opt_cols)
-            v1, v2, v3, v4 = st.columns(4)
-            inj_c = v1.selectbox(L("Water injection column", "عمود حقن الماء"), opt_cols, key="inj_col")
-            p_inj_c = v2.selectbox(L("Injection pressure (for Hall Plot)", "ضغط الحقن (لمخطط Hall)"), opt_cols, key="hall_p_col")
-            bo_vrr = v3.number_input("Bo (rb/STB)", value=float(st.session_state["shared_pvt"]["bo"]) if st.session_state.get("shared_pvt") else 1.20, min_value=0.8, step=0.05, key="vrr_bo")
-            pr_hall = v4.number_input(L("Avg reservoir Pr (psi) for Hall", "ضغط المكمن Pr لمخطط Hall"), value=float(st.session_state["shared_pvt"]["pr"]) if st.session_state.get("shared_pvt") else 2500.0, min_value=10.0, key="hall_pr")
+
+            # Build safe numeric-only column list (prevents selecting Date column -> 1e18 ns bug)
+            d_c_ref = st.session_state.get("qc_date", "None")
+            safe_num_cols = []
+            for col_name in all_cols:
+                if col_name in [d_c_ref, well_col]:
+                    continue
+                ser = active_df[col_name]
+                if pd.api.types.is_datetime64_any_dtype(ser):
+                    continue
+                if pd.to_numeric(ser, errors="coerce").notna().sum() >= 3:
+                    safe_num_cols.append(col_name)
+            num_opts = ["None"] + safe_num_cols
+            sync_choice("inj_col", num_opts, 0)
+            sync_choice("hall_p_col", num_opts, 0)
+            sync_choice("vrr_mode_code", PROD_MODES, PROD_MODES.index(st.session_state.get("qc_mode_code", "monthly_vol")) if st.session_state.get("qc_mode_code") in PROD_MODES else 0)
+
+            v1, v2, v3 = st.columns(3)
+            inj_c = v1.selectbox(L("Water injection column (numeric only)", "عمود حقن الماء (أعمدة رقمية فقط)"), num_opts, key="inj_col")
+            p_inj_c = v2.selectbox(L("Injection pressure — psi (for Hall Plot)", "ضغط الحقن — psi (لمخطط Hall)"), num_opts, key="hall_p_col")
+            vrr_mode = v3.selectbox(L("Production & Injection data format", "صيغة بيانات الإنتاج والحقن"), PROD_MODES, format_func=fmt_prod_mode, key="vrr_mode_code")
+
+            v4, v5, v6 = st.columns(3)
+            bo_vrr = v4.number_input("Bo (rb/STB)", value=float(st.session_state["shared_pvt"]["bo"]) if st.session_state.get("shared_pvt") else 1.20, min_value=0.8, step=0.05, key="vrr_bo")
+            pr_hall = v5.number_input(L("Avg reservoir Pr (psi) for Hall", "ضغط المكمن Pr لمخطط Hall"), value=float(st.session_state["shared_pvt"]["pr"]) if st.session_state.get("shared_pvt") else 2500.0, min_value=10.0, key="hall_pr")
+            vrr_cap = v6.number_input(L("VRR plot Y-axis cap (0 = auto)", "سقف محور VRR الرأسي (0 = تلقائي)"), value=3.0, min_value=0.0, max_value=50.0, step=0.5, key="vrr_ycap")
 
             if run_module("vrr", L("Calculate VRR & Hall Plot", "حساب VRR ومخطط Hall")):
                 d_c, o_c, w_c = st.session_state.get("qc_date", "None"), st.session_state.get("qc_oil", "None"), st.session_state.get("qc_water", "None")
                 if "None" in [d_c, o_c, inj_c]:
-                    st.warning(L("Map Date & Oil (in Data QC) and Water Injection column above.", "اربط عمود التاريخ والزيت وحقن الماء أعلاه."))
+                    st.warning(L("Map Date & Oil (in Data QC) and Water Injection column above.", "اربط عمود التاريخ والزيت (في ضبط الجودة) وعمود حقن الماء أعلاه."))
                 else:
                     vf = active_df.copy()
-                    vf[d_c] = fix_two_digit_years(pd.to_datetime(vf[d_c], errors="coerce"))
+                    vf["__dt"] = fix_two_digit_years(pd.to_datetime(vf[d_c], errors="coerce"))
                     vf["__o"] = pd.to_numeric(vf[o_c], errors="coerce").fillna(0.0).clip(lower=0.0)
                     vf["__w"] = pd.to_numeric(vf[w_c], errors="coerce").fillna(0.0).clip(lower=0.0) if w_c != "None" else 0.0
                     vf["__i"] = pd.to_numeric(vf[inj_c], errors="coerce").fillna(0.0).clip(lower=0.0)
-                    vf = vf.dropna(subset=[d_c]).sort_values(d_c)
+                    vf = vf.dropna(subset=["__dt"]).sort_values("__dt")
+
                     agg = {"__o": "sum", "__w": "sum", "__i": "sum"}
                     if p_inj_c != "None":
                         vf["__pi"] = pd.to_numeric(vf[p_inj_c], errors="coerce")
                         agg["__pi"] = "mean"
-                    vf = vf.groupby(d_c, as_index=False).agg(agg)
-                    voidage = vf["__o"] * bo_vrr + vf["__w"] * 1.02
-                    vf["VRR_inst"] = np.where(voidage > 0, (vf["__i"] * 1.02) / voidage, np.nan)
-                    vf["VRR_cum"] = np.where(voidage.cumsum() > 0, (vf["__i"].cumsum() * 1.02) / voidage.cumsum(), np.nan)
+                    vf = vf.groupby("__dt", as_index=False).agg(agg)
+
+                    # Normalize to actual interval volumes (bbl) using days_in_month for monthly rates
+                    days_step = vf["__dt"].dt.days_in_month.astype(float) if vrr_mode != "daily" else pd.Series(1.0, index=vf.index)
+                    if vrr_mode == "monthly_rate":
+                        vo, vw, vi = vf["__o"] * days_step, vf["__w"] * days_step, vf["__i"] * days_step
+                    else:
+                        vo, vw, vi = vf["__o"], vf["__w"], vf["__i"]
+
+                    voidage = vo * bo_vrr + vw * 1.02
+                    inj_res = vi * 1.02
+                    # Filter near-zero voidage periods (e.g. shut-in months) so VRR doesn't spike to billions
+                    pos_void = voidage[voidage > 0]
+                    void_floor = max(float(pos_void.median()) * 0.05, 1.0) if not pos_void.empty else 1.0
+                    vf["VRR_inst"] = np.where(voidage >= void_floor, inj_res / voidage, np.nan)
+                    vf["VRR_cum"] = np.where(voidage.cumsum() > 0, inj_res.cumsum() / voidage.cumsum(), np.nan)
+                    vf["Wi_step"] = vi
+                    vf["days_step"] = days_step
+
+                    # Sanity alert if values are abnormally large
+                    valid_vrr = vf["VRR_inst"].dropna()
+                    cum_vrr_last = float(vf["VRR_cum"].dropna().iloc[-1]) if vf["VRR_cum"].notna().any() else np.nan
+                    if not valid_vrr.empty and valid_vrr.median() > 20.0:
+                        st.warning(L("Median VRR > 20 — verify that Oil, Water, and Injection columns use the same units (e.g. all STB/bbl, not Mbbl vs bbl).", "وسيط VRR أكبر من 20 — تأكد أن أعمدة الزيت والماء والحقن بنفس الوحدة (مثلاً كلها برميل وليست ألف برميل)."))
 
                     show_metrics([
-                        (L("Cumulative VRR", "VRR التراكمي"), f"{vf['VRR_cum'].dropna().iloc[-1]:.2f}" if vf["VRR_cum"].notna().any() else "—", "rb/rb", COLORS["green"]),
-                        (L("Latest Inst. VRR", "أحدث VRR لحظي"), f"{vf['VRR_inst'].dropna().iloc[-1]:.2f}" if vf["VRR_inst"].notna().any() else "—", "rb/rb", COLORS["blue"]),
-                        (L("Total Water Injected", "إجمالي الماء المحقون"), f"{vf['__i'].sum() / 1e6:.2f}", "MMbbl", COLORS["teal"]),
+                        (L("Cumulative VRR", "VRR التراكمي"), f"{cum_vrr_last:.2f}" if np.isfinite(cum_vrr_last) else "—", "rb/rb", COLORS["green"]),
+                        (L("Median Inst. VRR", "وسيط VRR اللحظي"), f"{valid_vrr.median():.2f}" if not valid_vrr.empty else "—", "rb/rb", COLORS["blue"]),
+                        (L("Total Water Injected", "إجمالي الماء المحقون"), f"{vi.sum() / 1e6:,.2f}", "MMbbl", COLORS["teal"]),
                     ])
+
+                    # VRR Chart with readable Y-axis cap
                     fig_v = go.Figure()
-                    fig_v.add_trace(go.Scatter(x=vf[d_c], y=vf["VRR_inst"], mode="markers+lines", name="Instantaneous VRR", line=dict(color=COLORS["blue"], width=1.8)))
-                    fig_v.add_trace(go.Scatter(x=vf[d_c], y=vf["VRR_cum"], mode="lines", name="Cumulative VRR", line=dict(color=COLORS["green"], width=2.8)))
-                    fig_v.add_hline(y=1.0, line_dash="dash", line_color=COLORS["amber"], annotation_text="Target VRR = 1.0")
-                    fig_v.update_yaxes(title_text="VRR (rb/rb)")
-                    plotly_chart(fig_v, 370)
+                    fig_v.add_trace(go.Scatter(x=vf["__dt"], y=vf["VRR_inst"], mode="markers+lines", name=L("Instantaneous VRR", "VRR اللحظي"), line=dict(color=COLORS["blue"], width=1.6), marker=dict(size=4, opacity=0.7)))
+                    fig_v.add_trace(go.Scatter(x=vf["__dt"], y=vf["VRR_cum"], mode="lines", name=L("Cumulative VRR", "VRR التراكمي"), line=dict(color=COLORS["green"], width=2.8)))
+                    fig_v.add_trace(go.Scatter(x=[vf["__dt"].iloc[0], vf["__dt"].iloc[-1]], y=[1.0, 1.0], mode="lines", name="Target VRR = 1.0", line=dict(color=COLORS["amber"], dash="dash", width=2)))
 
-                    if p_inj_c != "None" and vf["__pi"].notna().sum() >= 4:
+                    if vrr_cap > 0:
+                        y_hi_vrr = vrr_cap
+                    elif not valid_vrr.empty:
+                        y_hi_vrr = max(float(valid_vrr.quantile(0.95)) * 1.35, 2.5)
+                    else:
+                        y_hi_vrr = 3.0
+
+                    fig_v.update_xaxes(title_text=L("Date", "التاريخ"), automargin=True)
+                    fig_v.update_yaxes(title_text="VRR (rb/rb)", range=[0, y_hi_vrr], automargin=True)
+                    fig_v.update_layout(title=L("Voidage Replacement Ratio (VRR)", "نسبة تعويض الفراغ المكمني (VRR)"))
+                    plotly_chart(fig_v, 380)
+
+                    # Hall Plot — strictly active injection periods (Wi_step > 0 and Pinj > Pr)
+                    if p_inj_c != "None":
                         hf = vf.dropna(subset=["__pi"]).copy()
-                        dt_days = hf[d_c].diff().dt.total_seconds().fillna(30.4375 * 86400.0) / 86400.0
-                        dt_days = dt_days.clip(lower=1.0)
-                        dp = (hf["__pi"] - pr_hall).clip(lower=0.0)
-                        hall_y = (dp * dt_days).cumsum()
-                        wi_cum = (hf["__i"] * dt_days).cumsum() if st.session_state.get("qc_mode_code") != "monthly_vol" else hf["__i"].cumsum()
-                        hall_d = np.gradient(hall_y.values, np.log(np.maximum(wi_cum.values, 1.0)))
-                        fig_h = go.Figure()
-                        fig_h.add_trace(go.Scatter(x=wi_cum / 1e6, y=hall_y / 1e3, mode="lines+markers", name="Hall Integral (×10³ psi·d)", line=dict(color=COLORS["blue"], width=2.5)))
-                        fig_h.add_trace(go.Scatter(x=wi_cum / 1e6, y=hall_d / 1e3, mode="lines", name="Hall Derivative (×10³)", line=dict(color=COLORS["rose"], width=2.2, dash="dash")))
-                        fig_h.update_xaxes(title_text=L("Cumulative Water Injected Wi (MMbbl)", "التراكمي المحقون Wi (MMbbl)"))
-                        fig_h.update_yaxes(title_text="Hall & Derivative (×10³ psi·day)")
-                        fig_h.update_layout(title=L("Hall Plot (Upward bend = Plugging · Downward = Fracturing)", "مخطط Hall (انحناء للأعلى = انسداد · للأسفل = تكسير)"))
-                        plotly_chart(fig_h, 390)
+                        hf = hf[(hf["Wi_step"] > 0) & (hf["__pi"] > pr_hall)].copy()
+                        if len(hf) < 5:
+                            st.info(L("Hall Plot requires at least 5 active injection records with Injection Pressure > Pr.", "مخطط Hall يتطلب 5 سجلات حقن نشطة على الأقل يكون فيها ضغط الحقن أكبر من ضغط المكمن Pr."))
+                        else:
+                            dp_h = (hf["__pi"] - pr_hall).values
+                            dt_h = hf["days_step"].values
+                            hall_psi_d = np.cumsum(dp_h * dt_h)          # psi·day
+                            wi_mmbbl = np.cumsum(hf["Wi_step"].values) / 1e6  # MMbbl
 
+                            # Smooth Hall integral before computing logarithmic derivative D = d(Hall)/d(ln Wi)
+                            ln_wi = np.log(np.maximum(wi_mmbbl, 1e-6))
+                            valid_step = np.diff(ln_wi, prepend=ln_wi[0] - 1.0) > 1e-6
+                            hall_plot_y = hall_psi_d / 1e6  # MM psi·day
+                            hall_deriv = np.full_like(hall_plot_y, np.nan)
+                            if len(hall_plot_y) >= 4:
+                                raw_d = np.gradient(hall_plot_y, ln_wi)
+                                raw_d[0] = np.nan  # exclude boundary jump at first step
+                                hall_deriv = pd.Series(raw_d).rolling(3, center=True, min_periods=1).median().values
+                                hall_deriv = np.where(hall_deriv >= 0, hall_deriv, np.nan)
+
+                            fig_h = go.Figure()
+                            fig_h.add_trace(go.Scatter(x=wi_mmbbl, y=hall_plot_y, mode="lines+markers", name=L("Hall Integral (MM psi·d)", "تكامل Hall (مليون psi·يوم)"), line=dict(color=COLORS["blue"], width=2.6), marker=dict(size=4)))
+                            fig_h.add_trace(go.Scatter(x=wi_mmbbl, y=hall_deriv, mode="lines", name=L("Hall Derivative (MM psi·d)", "مشتقة Hall (مليون psi·يوم)"), line=dict(color=COLORS["rose"], width=2.1, dash="dash")))
+                            fig_h.update_xaxes(title_text=L("Cumulative Water Injected, Wi (MMbbl)", "الماء المحقون التراكمي Wi (مليون برميل)"), automargin=True)
+                            fig_h.update_yaxes(title_text=L("Hall Integral & Derivative (MM psi·day)", "تكامل ومشتقة Hall (مليون psi·يوم)"), rangemode="tozero", automargin=True)
+                            fig_h.update_layout(title=L("Hall Plot (Upward bend = Plugging · Downward = Fracturing)", "مخطط Hall (انحناء للأعلى = انسداد · للأسفل = تكسير)"))
+                            plotly_chart(fig_h, 420)
+                            
 # =============================================================================
 # WORKSPACE 02 — PETROPHYSICS & CORE (Techlog Scope)
 # =============================================================================
