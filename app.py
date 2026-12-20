@@ -1,4 +1,5 @@
 import base64
+import importlib
 import io
 import os
 import tempfile
@@ -53,10 +54,8 @@ st.session_state.setdefault("language", "English")
 st.session_state.setdefault("theme", "Dark")
 st.session_state.setdefault("production_df", None)
 st.session_state.setdefault("production_name", "")
-st.session_state.setdefault("prod_file_sig", "")
 st.session_state.setdefault("log_df", None)
 st.session_state.setdefault("log_name", "")
-st.session_state.setdefault("log_file_sig", "")
 st.session_state.setdefault("log_loader_used", "")
 
 with st.sidebar:
@@ -72,13 +71,33 @@ def L(english: str, arabic: str) -> str:
     return arabic if LANG == "ar" else english
 
 
-def prod_mode_options() -> list[str]:
-    """Unified production data format options shared across QC and DCA tabs."""
-    return [
-        L("Monthly volume (STB/Month)", "حجم شهري (STB/Month)"),
-        L("Daily volume (STB/day produced)", "حجم يومي منتَج (STB/day)"),
-        L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)"),
-    ]
+# Language-independent internal option codes (prevents state resets on language switch)
+PROD_MODE_CODES = ["monthly_vol", "daily", "monthly_rate"]
+OUTLIER_CODES = ["flag", "replace", "remove"]
+SCALE_CODES = ["log", "linear"]
+
+
+def fmt_prod_mode(code: str) -> str:
+    return {
+        "monthly_vol": L("Monthly volume (STB/Month)", "حجم شهري (STB/Month)"),
+        "daily": L("Daily volume (STB/day produced)", "حجم يومي منتَج (STB/day)"),
+        "monthly_rate": L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)"),
+    }.get(code, code)
+
+
+def fmt_outlier_action(code: str) -> str:
+    return {
+        "flag": L("Flag only (keep values)", "تمييز فقط دون تعديل"),
+        "replace": L("Auto-fix (replace with rolling median)", "تصحيح تلقائي بالوسيط المتحرك"),
+        "remove": L("Remove outlier rows", "حذف الصفوف الشاذة"),
+    }.get(code, code)
+
+
+def fmt_scale(code: str) -> str:
+    return {
+        "log": L("Logarithmic", "لوغاريتمي"),
+        "linear": L("Linear", "خطي"),
+    }.get(code, code)
 
 
 def run_module(key: str, label: str) -> bool:
@@ -105,7 +124,7 @@ def check_required(fields: dict[str, object]) -> bool:
 
 
 def sync_choice(key: str, options: list[str], default_idx: int = 0) -> None:
-    """Ensure session_state value is valid in current language/options."""
+    """Ensure session_state value is valid in current options."""
     if st.session_state.get(key) not in options:
         st.session_state[key] = options[default_idx]
 
@@ -378,9 +397,18 @@ def load_las_via_petrolib(raw_bytes: bytes) -> tuple[pd.DataFrame | None, str]:
                 tmp.write(raw_bytes)
                 tmp_path = tmp.name
 
-            # Attempt common petrolib LAS loaders across v1.x / v2.x releases
             file_reader = getattr(petrolib, "file_reader", None)
-            loader = getattr(file_reader, "load_las", None) if file_reader is not None else getattr(petrolib, "load_las", None)
+            if file_reader is None:
+                try:
+                    file_reader = importlib.import_module("petrolib.file_reader")
+                except Exception:
+                    file_reader = None
+
+            loader = (
+                getattr(file_reader, "load_las", None)
+                if file_reader is not None
+                else getattr(petrolib, "load_las", None)
+            )
             if callable(loader):
                 res = loader(tmp_path)
                 if isinstance(res, pd.DataFrame) and not res.empty:
@@ -537,12 +565,13 @@ if st.session_state.pop("pending_clean_to_dca", False):
     clean_mode = st.session_state.pop("clean_payload_mode", "daily")
     if clean_payload is not None:
         st.session_state.production_df = clean_payload.copy()
-        st.session_state.production_name = f"CLEAN_{st.session_state.production_name}"
+        base_name = st.session_state.production_name or "Production"
+        if not base_name.startswith("CLEAN_"):
+            st.session_state.production_name = f"CLEAN_{base_name}"
         auto_populate_prod_state(clean_payload)
-        modes = prod_mode_options()
-        synced_mode = modes[2] if clean_mode != "daily" else modes[1]
-        st.session_state["dca_mode_lbl"] = synced_mode
-        st.session_state["qc_mode_lbl"] = synced_mode
+        synced_mode = "monthly_rate" if clean_mode != "daily" else "daily"
+        st.session_state["dca_mode_code"] = synced_mode
+        st.session_state["qc_mode_code"] = synced_mode
         st.session_state["clean_sent_notice"] = True
 
 
@@ -604,19 +633,22 @@ def read_log_data(uploaded_file) -> tuple[pd.DataFrame | None, str]:
 
 
 def production_upload(key: str) -> None:
+    sig_key = f"file_sig_{key}"
     left, right = st.columns([2, 1])
     with left:
         file = st.file_uploader(L("Upload production file (OFM)", "تحميل ملف بيانات الإنتاج (OFM)"), type=["csv", "xlsx", "xls"], key=key)
         if file is not None:
             sig = f"{file.name}_{file.size}"
-            if st.session_state.prod_file_sig != sig:
+            if st.session_state.get(sig_key) != sig:
                 data = smart_read_ofm(file)
                 if data is not None and not data.empty:
                     st.session_state.production_df = data
                     st.session_state.production_name = file.name
-                    st.session_state.prod_file_sig = sig
+                    st.session_state[sig_key] = sig
                     st.session_state["pending_prod_init"] = True
                     st.rerun()
+        else:
+            st.session_state[sig_key] = ""
     with right:
         template = pd.DataFrame({"Date": ["2026-01-01", "2026-01-02"], "On-Stream Hrs": [24, 24], "Oil Rate (STB/D)": [1500, 1485.5], "Water Rate (STB/D)": [200, 210], "Gas Rate (Mscf/D)": [500, 495]})
         download_csv(L("Download production template", "تنزيل قالب الإنتاج"), template, "Production_Template.csv", f"template_{key}")
@@ -624,19 +656,22 @@ def production_upload(key: str) -> None:
 
 
 def log_upload(key: str) -> None:
+    sig_key = f"file_sig_{key}"
     left, right = st.columns([2, 1])
     with left:
         file = st.file_uploader(L("Upload well log (LAS, CSV, Excel)", "تحميل المجس البئري (LAS أو CSV أو Excel)"), type=["las", "csv", "xlsx", "xls"], key=key)
         if file is not None:
             sig = f"{file.name}_{file.size}"
-            if st.session_state.log_file_sig != sig:
+            if st.session_state.get(sig_key) != sig:
                 data, loader_name = read_log_data(file)
                 if data is not None and not data.empty:
                     st.session_state.log_df = data
                     st.session_state.log_name = file.name
-                    st.session_state.log_file_sig = sig
+                    st.session_state[sig_key] = sig
                     st.session_state.log_loader_used = loader_name
                     auto_populate_petro_state(data)
+        else:
+            st.session_state[sig_key] = ""
     with right:
         template = pd.DataFrame({"DEPTH": [3000, 3000.5], "GR": [45.2, 46.1], "RT": [10.5, 11.2], "RHOB": [2.25, 2.26], "NPHI": [.15, .14], "DT": [72, 71.5]})
         download_csv(L("Download log template", "تنزيل قالب المجس"), template, "WellLog_Template.csv", f"template_{key}")
@@ -794,7 +829,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str, 
         subplot_titles=(
             L("Daily oil rate (STB/D)", "معدل الزيت اليومي (STB/D)"),
             L("Water cut (%)", "القطع المائي (%)"),
-            L("Gas–oil ratio (GOR)", "نسبة الغاز إلى الزيت (GOR)"),
+            L("Gas–oil ratio, GOR (Gas unit / STB)", "نسبة الغاز إلى الزيت GOR (وحدة الغاز / STB)"),
             L("Cumulative oil, Np (STB)", "الإنتاج التراكمي للزيت Np (STB)"),
         ),
         vertical_spacing=.16, horizontal_spacing=.11,
@@ -809,6 +844,7 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str, 
 
     fig.add_trace(go.Scatter(x=p.index, y=p["GOR"], mode="markers", name="GOR", marker=dict(color="#8494aa", size=4, opacity=.45)), row=2, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["GOR"], mode="lines", name=f"GOR {trend_label}", line=dict(color=COLORS["amber"], width=2.5)), row=2, col=1)
+    fig.update_yaxes(title_text=L("Gas unit / STB", "وحدة الغاز / STB"), row=2, col=1)
     if show_outliers:
         outliers = p[p["out_GOR"]]
         fig.add_trace(go.Scatter(x=outliers.index, y=outliers["GOR"], mode="markers", name=L("GOR outliers", "قيم GOR الشاذة"), marker=dict(color=COLORS["rose"], symbol="x", size=6)), row=2, col=1)
@@ -864,37 +900,25 @@ with TABS[0]:
         for k in ["qc_date", "qc_hours", "qc_oil", "qc_water", "qc_gas"]:
             sync_choice(k, options)
 
-        qc_mode_opts = prod_mode_options()
-        sync_choice("qc_mode_lbl", qc_mode_opts)
-
-        out_opts = [
-            L("Flag only (keep values)", "تمييز فقط دون تعديل"),
-            L("Auto-fix (replace with rolling median)", "تصحيح تلقائي بالوسيط المتحرك"),
-            L("Remove outlier rows", "حذف الصفوف الشاذة"),
-        ]
-        sync_choice("qc_out_action", out_opts)
+        sync_choice("qc_mode_code", PROD_MODE_CODES, 0)
+        sync_choice("qc_out_code", OUTLIER_CODES, 0)
 
         c1, c2, c3 = st.columns(3)
         date_col = c1.selectbox(L("Production date", "تاريخ الإنتاج"), options, key="qc_date")
         oil_col = c2.selectbox(L("Oil column", "عمود الزيت"), options, key="qc_oil")
-        qc_mode_lbl = c3.selectbox(L("Data format / unit", "صيغة ووحدة البيانات"), qc_mode_opts, key="qc_mode_lbl")
+        data_mode = c3.selectbox(L("Data format / unit", "صيغة ووحدة البيانات"), PROD_MODE_CODES, format_func=fmt_prod_mode, key="qc_mode_code")
 
         c4, c5, c6 = st.columns(3)
         water_col = c4.selectbox(L("Water column (optional)", "عمود الماء (اختياري)"), options, key="qc_water")
         gas_col = c5.selectbox(L("Gas column (optional)", "عمود الغاز (اختياري)"), options, key="qc_gas")
         hrs_col = c6.selectbox(L("On-stream hours (daily only)", "ساعات التشغيل (لليومي فقط)"), options, key="qc_hours")
 
-        outlier_lbl = st.radio(L("Outlier cleaning action (GOR / WC)", "إجراء تنظيف القيم الشاذة (GOR / WC)"), out_opts, horizontal=True, key="qc_out_action")
+        out_action = st.radio(L("Outlier cleaning action (GOR / WC)", "إجراء تنظيف القيم الشاذة (GOR / WC)"), OUTLIER_CODES, format_func=fmt_outlier_action, horizontal=True, key="qc_out_code")
 
         if run_module("qc", L("Run QC audit & clean data", "تشغيل فحص الجودة وتنظيف البيانات")):
             if date_col == "None" or oil_col == "None":
                 st.error(L("Map production date and oil column.", "اربط عمود التاريخ وعمود الزيت."))
             else:
-                mode_map = {qc_mode_opts[0]: "monthly_vol", qc_mode_opts[1]: "daily", qc_mode_opts[2]: "monthly_rate"}
-                action_map = {out_opts[0]: "flag", out_opts[1]: "replace", out_opts[2]: "remove"}
-                data_mode = mode_map[qc_mode_lbl]
-                out_action = action_map[outlier_lbl]
-
                 work = df_qc.copy()
                 work.columns = raw_columns
                 hrs_use = "__hours" if hrs_col == "None" else hrs_col
@@ -944,10 +968,10 @@ with TABS[0]:
                         "Date": cleaned.index.strftime("%Y-%m-%d"),
                         "Oil_Rate_STBD": np.round(cleaned["q_o"].values, 2),
                         "Water_Rate_STBD": np.round(cleaned["q_w"].values, 2),
-                        "Gas_Rate_MscfD": np.round(cleaned["q_g"].values, 2),
+                        "Gas_Rate_PerDay": np.round(cleaned["q_g"].values, 2),
                         "Water_Cut_pct": np.round(cleaned["WC"].values * 100.0, 2),
                         "WOR": np.round(cleaned["WOR"].values, 4),
-                        "GOR": np.round(cleaned["GOR"].values, 2),
+                        "GOR_GasUnit_per_STB": np.round(cleaned["GOR"].values, 4),
                         "Cum_Oil_Np_STB": np.round(cleaned["Np"].values, 1),
                     })
 
@@ -1120,35 +1144,43 @@ with TABS[1]:
                                 export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
                                 download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
 
-                                # --- Auto Perforation Interval Recommender ---
+                                # --- Auto Perforation Interval Recommender (gap-aware) ---
                                 subsection(L("Recommended perforation intervals (auto-detected)", "فترات التثقيب المقترحة تلقائياً (Perforation Intervals)"))
                                 min_perf_thick = 2.0
                                 pay_flag = zone["NET_PAY"].values
                                 depths = zone[depth_col].values
+                                max_gap = step * 3.0
 
                                 intervals = []
                                 in_pay = False
                                 start_idx = 0
+
+                                def flush_interval(s_i: int, e_i: int) -> None:
+                                    seg = zone.iloc[s_i: e_i + 1]
+                                    thick = float(len(seg) * step)
+                                    if thick >= min_perf_thick:
+                                        seg_hpv = float((seg["PHIE"] * (1.0 - seg["SW"])).sum() * step)
+                                        intervals.append({
+                                            "Top": round(float(depths[s_i]), 1),
+                                            "Base": round(float(depths[e_i]), 1),
+                                            "Net Pay": round(thick, 1),
+                                            "Avg PHIE (%)": round(float(seg["PHIE"].mean() * 100), 1),
+                                            "Avg Sw (%)": round(float(seg["SW"].mean() * 100), 1),
+                                            "Avg Vsh (%)": round(float(seg["VSH"].mean() * 100), 1),
+                                            "HPV": round(seg_hpv, 2),
+                                        })
+
                                 for idx in range(len(pay_flag)):
+                                    if in_pay and idx > start_idx and (depths[idx] - depths[idx - 1]) > max_gap:
+                                        flush_interval(start_idx, idx - 1)
+                                        in_pay = False
                                     if pay_flag[idx] == 1 and not in_pay:
                                         in_pay = True
                                         start_idx = idx
                                     if in_pay and (pay_flag[idx] == 0 or idx == len(pay_flag) - 1):
                                         end_idx = idx if pay_flag[idx] == 1 else idx - 1
+                                        flush_interval(start_idx, end_idx)
                                         in_pay = False
-                                        seg = zone.iloc[start_idx: end_idx + 1]
-                                        thick = float(depths[end_idx] - depths[start_idx]) + step
-                                        if thick >= min_perf_thick:
-                                            seg_hpv = float((seg["PHIE"] * (1.0 - seg["SW"])).sum() * step)
-                                            intervals.append({
-                                                "Top": round(float(depths[start_idx]), 1),
-                                                "Base": round(float(depths[end_idx]), 1),
-                                                "Net Pay": round(thick, 1),
-                                                "Avg PHIE (%)": round(float(seg["PHIE"].mean() * 100), 1),
-                                                "Avg Sw (%)": round(float(seg["SW"].mean() * 100), 1),
-                                                "Avg Vsh (%)": round(float(seg["VSH"].mean() * 100), 1),
-                                                "HPV": round(seg_hpv, 2),
-                                            })
 
                                 if intervals:
                                     perf_df = pd.DataFrame(intervals).sort_values("HPV", ascending=False).reset_index(drop=True)
@@ -1311,18 +1343,14 @@ with TABS[2]:
         sync_choice("dca_rate", dca_columns, len(dca_columns) - 1)
         sync_choice("dca_water", opt_dca, 0)
         sync_choice("dca_press", opt_dca, 0)
-
-        dca_mode_opts = prod_mode_options()
-        sync_choice("dca_mode_lbl", dca_mode_opts, 0)
-
-        scale_opts = [L("Logarithmic", "لوغاريتمي"), L("Linear", "خطي")]
-        sync_choice("dca_scale", scale_opts, 0)
+        sync_choice("dca_mode_code", PROD_MODE_CODES, 0)
+        sync_choice("dca_scale_code", SCALE_CODES, 0)
 
         subsection(L("1. Column mapping & data format", "1. ربط الأعمدة وصيغة البيانات"))
         c1, c2, c3 = st.columns(3)
         time_col = c1.selectbox(L("Date column", "عمود التاريخ"), dca_columns, key="dca_time")
         rate_col = c2.selectbox(L("Oil column", "عمود الزيت"), dca_columns, key="dca_rate")
-        dca_mode_lbl = c3.selectbox(L("Oil data format / unit", "صيغة ووحدة بيانات الزيت"), dca_mode_opts, key="dca_mode_lbl")
+        d_mode = c3.selectbox(L("Oil data format / unit", "صيغة ووحدة بيانات الزيت"), PROD_MODE_CODES, format_func=fmt_prod_mode, key="dca_mode_code")
 
         c4, c5, c6 = st.columns(3)
         water_dca_col = c4.selectbox(L("Water column (optional — for WC forecast)", "عمود الماء (اختياري — لتوقّع المياه)"), opt_dca, key="dca_water")
@@ -1338,13 +1366,22 @@ with TABS[2]:
             valid_dates = work_dca.dropna(subset=["__dt", "__oil_raw"])
             valid_dates = valid_dates[valid_dates["__oil_raw"] > 0].sort_values("__dt")
 
+            dup_count = int(valid_dates.duplicated(subset=["__dt"]).sum())
+            if dup_count > 0:
+                st.warning(
+                    L(
+                        f"Detected {dup_count} duplicate date(s); kept the latest entry per date to prevent double-counting cumulative Np.",
+                        f"تم اكتشاف {dup_count} تاريخ مكرر؛ تم الإبقاء على أحدث سجل لكل تاريخ لمنع مضاعفة الإنتاج التراكمي Np.",
+                    )
+                )
+                valid_dates = valid_dates.drop_duplicates(subset=["__dt"], keep="last")
+
             if len(valid_dates) < 4:
                 st.warning(L("At least four positive oil records are required.", "يلزم توفر أربعة سجلات إنتاج زيت موجبة على الأقل."))
             else:
                 min_dt = valid_dates["__dt"].min().date()
                 max_dt = valid_dates["__dt"].max().date()
 
-                # Clamp stored fit dates safely inside current dataset's date bounds
                 cur_start = st.session_state.get("dca_fit_start")
                 cur_end = st.session_state.get("dca_fit_end")
                 if cur_start is None or cur_start < min_dt or cur_start > max_dt:
@@ -1361,15 +1398,13 @@ with TABS[2]:
 
                 g1, g2 = st.columns(2)
                 wc_limit = g1.number_input(L("Max water cut limit (%) — optional", "الحد الأقصى للقطع المائي (%) — اختياري"), value=None, min_value=1.0, max_value=99.9, step=1.0, placeholder="95.0", key="dca_wc_lim")
-                scale = g2.selectbox(L("Rate-axis scale", "مقياس محور المعدل"), scale_opts, key="dca_scale")
+                scale_code = g2.selectbox(L("Rate-axis scale", "مقياس محور المعدل"), SCALE_CODES, format_func=fmt_scale, key="dca_scale_code")
 
                 if run_module("dca", L("Run history matching & forecast", "تشغيل مطابقة تاريخ الإنتاج والتوقع")):
                     if check_required({L("Economic oil limit", "الحد الاقتصادي للزيت"): dca_econ_input, L("Max forecast horizon", "أقصى مدة توقع"): max_years}):
                         if fit_end <= fit_start:
                             st.error(L("Fit end date must be after fit start date.", "يجب أن يكون تاريخ نهاية التطابق بعد تاريخ البداية."))
                         else:
-                            mode_map_dca = {dca_mode_opts[0]: "monthly_vol", dca_mode_opts[1]: "daily", dca_mode_opts[2]: "monthly_rate"}
-                            d_mode = mode_map_dca[dca_mode_lbl]
                             hist = valid_dates.copy()
                             days_m = hist["__dt"].dt.days_in_month.astype(float)
 
@@ -1443,8 +1478,12 @@ with TABS[2]:
                                         w_fit = fit_df[fit_df["__wor"] > 1e-4]
                                         if len(w_fit) >= 3 and w_fit["__np"].nunique() >= 2:
                                             try:
-                                                slope_w, int_w = np.polyfit(w_fit["__np"].values, np.log(w_fit["__wor"].values), 1)
-                                                slope_w = max(slope_w, 0.0)
+                                                ln_wor_vals = np.log(w_fit["__wor"].values)
+                                                slope_w, int_w = np.polyfit(w_fit["__np"].values, ln_wor_vals, 1)
+                                                if slope_w < 0.0:
+                                                    slope_w = 0.0
+                                                    recent_n = min(6, len(ln_wor_vals))
+                                                    int_w = float(np.median(ln_wor_vals[-recent_n:]))
                                                 wor_fut = np.exp(np.clip(slope_w * np_fut + int_w, -10.0, 8.0))
                                                 wc_fut = (wor_fut / (1.0 + wor_fut)) * 100.0
                                                 qw_fut = q_fut * wor_fut
@@ -1517,7 +1556,7 @@ with TABS[2]:
                                     y_min_val = max(min(float(hist["__qo"].quantile(0.02)), float(dca_econ_input)) * 0.5, 1e-2)
                                     if y_max_val <= y_min_val:
                                         y_max_val = y_min_val * 10.0
-                                    if scale == scale_opts[0]:
+                                    if scale_code == "log":
                                         fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", range=[np.log10(y_min_val), np.log10(y_max_val)])
                                     else:
                                         fig.update_yaxes(type="linear", title_text="Oil Rate (STB/D)", range=[0, y_max_val])
@@ -1815,7 +1854,7 @@ with TABS[6]:
 
     # 02 — Horizontal-well productivity · Joshi (Standard rw = 0.328 ft)
     with st.expander(L("02  Horizontal-well productivity · Joshi", "02  إنتاجية البئر الأفقي · جوشي")):
-        st.caption(L("Assumes standard wellbore radius rw = 0.328 ft.", "تعتمد نصف قطر البئر القياسي rw = 0.328 قدم."))
+        st.caption(L("Assumes standard wellbore radius rw = 0.328 ft and L < 2 × re.", "تعتمد نصف قطر البئر القياسي rw = 0.328 قدم وشرط L < 2 × re."))
         c = st.columns(4)
         kh_j = c[0].number_input(L("Horizontal kh (md)", "النفاذية الأفقية kh (md)"), value=None, min_value=0.001, placeholder="50", key="j_kh")
         kv_j = c[1].number_input(L("Vertical kv (md)", "النفاذية الرأسية kv (md)"), value=None, min_value=0.001, placeholder="5", key="j_kv")
@@ -1830,18 +1869,21 @@ with TABS[6]:
             if check_required({"kh": kh_j, "kv": kv_j, "h": h_j, "L": L_j, "re": re_j, "μo": mu_j, "Bo": bo_j, "ΔP": dP_j}):
                 rw_std = 0.328
                 beta = np.sqrt(kh_j / kv_j)
-                a_j = (L_j / 2.0) * ((0.5 + np.sqrt(0.25 + (2.0 * re_j / L_j) ** 4)) ** 0.5)
-                if a_j <= L_j / 2.0 or (beta * h_j) <= (2.0 * rw_std):
-                    st.error(L("Invalid geometry: verify reservoir dimensions.", "الأبعاد الهندسية غير صالحة."))
+                if L_j >= 2.0 * re_j:
+                    st.error(L("Horizontal length L must be less than drainage diameter (2 × re).", "يجب أن يكون طول القطاع الأفقي L أقل من قطر التصريف (2 × re)."))
                 else:
-                    denom_h = np.log((a_j + np.sqrt(a_j ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / (2.0 * rw_std))
-                    Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * denom_h)
-                    Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * np.log(re_j / rw_std))
-                    show_metrics([
-                        (L("Horizontal-well rate", "معدل البئر الأفقي"), f"{Qh:,.0f}", "STB/D", COLORS["blue"]),
-                        (L("Equivalent vertical-well rate", "معدل بئر رأسي مكافئ"), f"{Qv:,.0f}", "STB/D", "#a78bfa"),
-                        (L("Productivity multiplier", "معامل تحسين الإنتاجية"), f"{Qh / Qv:.2f}×", "", COLORS["green"]),
-                    ])
+                    a_j = (L_j / 2.0) * ((0.5 + np.sqrt(0.25 + (2.0 * re_j / L_j) ** 4)) ** 0.5)
+                    if a_j <= L_j / 2.0 or (beta * h_j) <= (2.0 * rw_std):
+                        st.error(L("Invalid geometry: verify reservoir dimensions.", "الأبعاد الهندسية غير صالحة."))
+                    else:
+                        denom_h = np.log((a_j + np.sqrt(a_j ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / (2.0 * rw_std))
+                        Qh = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * denom_h)
+                        Qv = (7.08e-3 * kh_j * h_j * dP_j) / (mu_j * bo_j * np.log(re_j / rw_std))
+                        show_metrics([
+                            (L("Horizontal-well rate", "معدل البئر الأفقي"), f"{Qh:,.0f}", "STB/D", COLORS["blue"]),
+                            (L("Equivalent vertical-well rate", "معدل بئر رأسي مكافئ"), f"{Qv:,.0f}", "STB/D", "#a78bfa"),
+                            (L("Productivity multiplier", "معامل تحسين الإنتاجية"), f"{Qh / Qv:.2f}×", "", COLORS["green"]),
+                        ])
 
     # 03 — Nodal analysis · IPR / VLP
     with st.expander(L("03  Nodal analysis · IPR / VLP", "03  التحليل العقدي · IPR / VLP")):
@@ -1965,6 +2007,7 @@ with TABS[6]:
 
     # 07 — Fractional flow · Waterflood
     with st.expander(L("07  Fractional flow · waterflood", "07  الجريان الكسري · الغمر المائي")):
+        st.caption(L("Uses baseline Corey endpoints (Krw* = 0.30, Kro* = 0.80, nw = no = 2.0).", "تعتمد معاملات كوري القياسية (Krw* = 0.30، Kro* = 0.80، nw = no = 2.0)."))
         c = st.columns(4)
         mu_oil = c[0].number_input(L("Oil viscosity μo (cP)", "لزوجة الزيت μo (cP)"), value=None, min_value=0.01, placeholder="2.5", key="f_muo")
         mu_wat = c[1].number_input(L("Water viscosity μw (cP)", "لزوجة الماء μw (cP)"), value=None, min_value=0.01, placeholder="0.8", key="f_muw")
