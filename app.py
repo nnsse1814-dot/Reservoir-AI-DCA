@@ -24,7 +24,6 @@ try:
     from sklearn.cluster import KMeans
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.metrics import r2_score
-    from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import StandardScaler
     SKLEARN_AVAILABLE = True
 except ImportError:
@@ -152,6 +151,23 @@ def deduplicate_columns(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out.columns = cols
     return out
+
+
+def read_csv_robust(raw: bytes) -> pd.DataFrame:
+    """Read CSV bytes with encoding fallback (UTF-8 / Windows-1256 / Latin-1) and delimiter sniffing."""
+    text = None
+    for enc in ("utf-8-sig", "cp1256", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        text = raw.decode("latin-1", errors="replace")
+    try:
+        return pd.read_csv(io.StringIO(text), sep=None, engine="python")
+    except Exception:
+        return pd.read_csv(io.StringIO(text))
 
 
 # -----------------------------------------------------------------------------
@@ -388,7 +404,8 @@ def compute_vlp_curve(
     q_arr: np.ndarray, whp: float, tvd: float, id_in: float, wc_pct: float,
     glr: float, api: float, yg: float, t_avg: float = 150.0,
 ) -> np.ndarray:
-    """Multiphase VLP estimate combining gas-expanded mixture head + Darcy-Weisbach friction."""
+    """Multiphase VLP estimate combining gas-expanded mixture head + Darcy-Weisbach friction.
+    NOTE: simplified homogeneous-type model (constant friction factor) — screening-level accuracy only."""
     sg_o = 141.5 / (131.5 + api)
     wc = np.clip(wc_pct / 100.0, 0.0, 0.99)
     rho_l = (sg_o * (1.0 - wc) + 1.03 * wc) * 62.4  # lb/ft3
@@ -423,10 +440,10 @@ def compute_vlp_curve(
 # -----------------------------------------------------------------------------
 # Cached data parsers & auto-population
 # -----------------------------------------------------------------------------
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=5, ttl=3600)
 def parse_prod_bytes(raw: bytes, filename: str) -> pd.DataFrame | None:
     bio = io.BytesIO(raw)
-    df = pd.read_csv(bio) if filename.lower().endswith(".csv") else pd.read_excel(bio)
+    df = read_csv_robust(raw) if filename.lower().endswith(".csv") else pd.read_excel(bio)
     df.dropna(how="all", inplace=True)
     df.dropna(how="all", axis=1, inplace=True)
     df.reset_index(drop=True, inplace=True)
@@ -443,7 +460,7 @@ def parse_prod_bytes(raw: bytes, filename: str) -> pd.DataFrame | None:
     return deduplicate_columns(df)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=5, ttl=3600)
 def parse_log_bytes(raw: bytes, filename: str) -> tuple[pd.DataFrame | None, str]:
     low = filename.lower()
     if low.endswith(".las"):
@@ -481,7 +498,7 @@ def parse_log_bytes(raw: bytes, filename: str) -> tuple[pd.DataFrame | None, str
             return deduplicate_columns(df), "lasio"
         return None, ""
     if low.endswith(".csv"):
-        return deduplicate_columns(pd.read_csv(io.BytesIO(raw))), "CSV"
+        return deduplicate_columns(read_csv_robust(raw)), "CSV"
     if low.endswith((".xls", ".xlsx")):
         return deduplicate_columns(pd.read_excel(io.BytesIO(raw))), "Excel"
     return None, ""
@@ -497,13 +514,18 @@ def run_mc_simulation(area_t, thick_t, poro_t, sw_t, boi_t, n: int = 10000) -> n
     return 7758.0 * tri(*area_t) * tri(*thick_t) * tri(*poro_t, 100.0) * (1.0 - tri(*sw_t, 100.0)) / tri(*boi_t)
 
 
-def match_column(columns: list[str], exact: list[str], partial: list[str], fallback_first: bool = False) -> str:
+def match_column(columns: list[str], exact: list[str], partial: list[str], fallback_first: bool = False, exclude: tuple = ()) -> str:
+    """Pick a column: exact (case-insensitive) names first, then partial keywords.
+    `exclude` tokens skip columns in the partial pass (prevents e.g. 'Water_Inj' being taken as water production)."""
     low_map = {str(c).strip().lower(): str(c) for c in columns}
     for p in exact:
         if p in low_map:
             return low_map[p]
     for c in columns:
-        if any(p in str(c).strip().lower() for p in partial):
+        low = str(c).strip().lower()
+        if any(x in low for x in exclude):
+            continue
+        if any(p in low for p in partial):
             return str(c)
     return str(columns[0]) if (fallback_first and columns) else "None"
 
@@ -513,11 +535,12 @@ def auto_populate_prod(df: pd.DataFrame) -> None:
     well_c = match_column(cols, ["well", "well_name", "well name", "uwi", "api"], ["well", "uwi"])
     date_c = match_column(cols, ["date", "time", "prod_date", "month"], ["date", "time", "month", "year"])
     hrs_c = match_column(cols, ["on-stream hrs", "hours", "hrs", "uptime"], ["hour", "hrs", "uptime"])
-    oil_c = match_column(cols, ["oil_rate_stbd", "oil", "qo", "oil rate", "oil rate (stb/d)"], ["oil", "qo", "stb", "prod"])
-    wat_c = match_column(cols, ["water_rate_stbd", "water", "qw", "water rate"], ["water", "qw", "wat"])
-    gas_c = match_column(cols, ["gas_rate_mscfd", "gas", "qg", "gas rate"], ["gas", "qg", "mcf", "mscf"])
-    prs_c = match_column(cols, ["pressure", "pres", "bhp", "whp", "thp", "pr"], ["press", "bhp", "whp", "thp"])
-    inj_c = match_column(cols, ["water_inj", "wi", "inj", "injection"], ["inj", "wi"])
+    oil_c = match_column(cols, ["oil_rate_stbd", "oil", "qo", "oil rate", "oil rate (stb/d)"], ["oil", "qo", "stb", "prod"],
+                         exclude=("water", "wat", "gas", "inj", "date", "hour", "hrs"))
+    wat_c = match_column(cols, ["water_rate_stbd", "water", "qw", "water rate"], ["water", "qw", "wat"], exclude=("inj",))
+    gas_c = match_column(cols, ["gas_rate_mscfd", "gas", "qg", "gas rate"], ["gas", "qg", "mcf", "mscf"], exclude=("inj",))
+    prs_c = match_column(cols, ["pressure", "pres", "bhp", "whp", "thp", "pr"], ["press", "bhp", "whp", "thp"], exclude=("inj",))
+    inj_c = match_column(cols, ["water_inj", "wi", "inj", "injection"], ["inj"])
 
     st.session_state.update({
         "prod_well_col": well_c, "qc_date": date_c, "qc_hours": hrs_c, "qc_oil": oil_c,
@@ -621,8 +644,9 @@ with st.sidebar:
     active_ws = st.radio(L("Navigation", "التنقل"), WS_CODES, format_func=fmt_ws, key="workspace", label_visibility="collapsed")
 
     st.markdown(f'<div class="settings-label">{L("PROJECT", "المشروع")}</div>', unsafe_allow_html=True)
-    field_name = st.text_input(L("Field name", "اسم الحقل"), placeholder=L("e.g. El-Khair Field", "مثال: حقل الخير"), key="proj_field")
-    well_name = st.text_input(L("Well name", "اسم البئر"), placeholder=L("e.g. A7H-LP3D", "مثال: A7H-LP3D"), key="proj_well")
+    # Intentionally NO placeholder text here (empty fields — avoids any impression of real company data).
+    field_name = st.text_input(L("Field name", "اسم الحقل"), key="proj_field")
+    well_name = st.text_input(L("Well name", "اسم البئر"), key="proj_well")
 
     if st.session_state.get("shared_pvt") or st.session_state.get("shared_petro"):
         st.markdown(f'<div class="settings-label">{L("ACTIVE SYNC", "البيانات المتزامنة")}</div>', unsafe_allow_html=True)
@@ -650,7 +674,7 @@ st.markdown(
     <h1>{L("Sirte Reservoir <span>Atlas V2.0</span>", "أطلس سرت <span>للمكامن V2.0</span>")}</h1>
     <p>{L("Unified surveillance, formation evaluation, fluid/rock simulation prep, well performance, and material-balance suite.", "منظومة موحّدة لمراقبة الإنتاج، وتقييم التكوينات، وتجهيز مدخلات المحاكاة، وأداء الآبار، والموازنة المادية.")}</p></div></div>
     <div class="sr-hero-footer"><div class="sr-stats">
-    <div class="sr-stat"><strong>05</strong><span>{L("Workspaces", "وحدات هندسية")}</span></div>
+    <div class="sr-stat"><strong>06</strong><span>{L("Workspaces", "وحدات هندسية")}</span></div>
     <div class="sr-stat"><strong>.INC</strong><span>{L("ECLIPSE export", "تصدير المحاكاة")}</span></div>
     <div class="sr-stat"><strong>SYNC</strong><span>{L("Cross-module", "ربط تلقائي")}</span></div>
     <div class="sr-stat"><strong>AI</strong><span>{L("Diagnostics & ML", "تشخيص وتعلّم آلي")}</span></div>
@@ -687,16 +711,21 @@ def perform_data_qc(df: pd.DataFrame, date_c: str, hrs_c: str, oil_c: str, wat_c
     work["over24"] = (work[hrs_c] > 24.0) if mode == "daily" else False
     work["neg"] = (work[[oil_c, wat_c, gas_c]] < 0).any(axis=1)
 
-    issues = []
-    for _, r in work.iterrows():
-        rsn = []
-        if r["is_dup"]: rsn.append("Duplicate date")
-        if r["neg"]: rsn.append("Negative volume")
-        if r["shut_in"]: rsn.append("Shut-in / zero oil")
-        if r["partial"]: rsn.append(f"Partial hrs < {min_hrs}")
-        if r["over24"]: rsn.append("Hours > 24")
-        if rsn:
-            issues.append({"Date": r[date_c].strftime("%Y-%m-%d"), "Oil": r[oil_c], "Water": r[wat_c], "Gas": r[gas_c], "Hours": r[hrs_c], "Issue": " | ".join(rsn)})
+    # Vectorized issue report (replaces slow row-by-row iterrows loop)
+    flag_defs = [("is_dup", "Duplicate date"), ("neg", "Negative volume"), ("shut_in", "Shut-in / zero oil"),
+                 ("partial", f"Partial hrs < {min_hrs}"), ("over24", "Hours > 24")]
+    flags = pd.DataFrame({label: work[col].astype(bool) for col, label in flag_defs})
+    any_issue = flags.any(axis=1)
+    if any_issue.any():
+        issue_text = flags[any_issue].apply(lambda r: " | ".join(c for c in flags.columns if r[c]), axis=1)
+        issues_df = pd.DataFrame({
+            "Date": work.loc[any_issue, date_c].dt.strftime("%Y-%m-%d"),
+            "Oil": work.loc[any_issue, oil_c], "Water": work.loc[any_issue, wat_c],
+            "Gas": work.loc[any_issue, gas_c], "Hours": work.loc[any_issue, hrs_c],
+            "Issue": issue_text,
+        }).reset_index(drop=True)
+    else:
+        issues_df = pd.DataFrame()
 
     valid_mask = (~work["is_dup"]) & (~work["neg"]) & (work[oil_c] > 0)
     if mode == "daily":
@@ -707,7 +736,7 @@ def perform_data_qc(df: pd.DataFrame, date_c: str, hrs_c: str, oil_c: str, wat_c
         "shut": int(work["shut_in"].sum()), "partial": int(work["partial"].sum()),
         "negative": int(work["neg"].sum()), "valid": len(valid),
     }
-    return valid, audit, pd.DataFrame(issues)
+    return valid, audit, issues_df
 
 
 def calc_surveillance(df: pd.DataFrame, date_c: str, hrs_c: str, oil_c: str, wat_c: str, gas_c: str, mode: str, action: str):
@@ -780,7 +809,7 @@ def prod_uploader(key: str) -> None:
 
 
 # =============================================================================
-# WORKSPACE 01 — PRODUCTION & SURVEILLANCE (OFM Scope) — UPDATED
+# WORKSPACE 01 — PRODUCTION & SURVEILLANCE (OFM Scope)
 # =============================================================================
 if active_ws == "ws_prod":
     section_header(
@@ -946,7 +975,7 @@ if active_ws == "ws_prod":
         # --- Sub-tab 1.2: Multi-Well Ranking & Chan Water Diagnostics (SPE 30775) ---
         with t_chan:
             subsection(L("Chan Diagnostic Plot (Log-Log WOR & WOR' vs. Time)", "مخطط Chan التشخيصي لمصادر المياه (Log-Log WOR و WOR')"))
-            st.caption(L("Distinguishes rapid channeling (steep positive WOR' slope > +1) from bottom-water coning (flat/negative WOR' derivative) and normal displacement.", "يميز بين القنوات السريعة Channeling (ميل موجب حاد لـ WOR') والتكون المخروطي للماء Coning (مشتقة مسطحة أو سالبة) والإزاحة الطبيعية."))
+            st.caption(L("Distinguishes rapid channeling (steep positive WOR' slope > +0.8) from bottom-water coning (flat/negative WOR' derivative) and normal displacement. Works best with daily data; monthly data gives a noisy derivative.", "يميز بين القنوات السريعة Channeling (ميل موجب حاد لـ WOR' أكبر من +0.8) والتكون المخروطي للماء Coning (مشتقة مسطحة أو سالبة) والإزاحة الطبيعية. الأفضل استخدام بيانات يومية؛ البيانات الشهرية تعطي مشتقة ضوضائية."))
             if run_module("chan", L("Run Chan water diagnostics & well ranking", "تشغيل تشخيص Chan وترتيب الآبار")):
                 d_c, o_c, w_c = st.session_state.get("qc_date", "None"), st.session_state.get("qc_oil", "None"), st.session_state.get("qc_water", "None")
                 if "None" in [d_c, o_c, w_c]:
@@ -1016,7 +1045,7 @@ if active_ws == "ws_prod":
                         fig_ch.update_layout(title=f"Chan Diagnostic Plot — {selected_well_lbl}")
                         plotly_chart(fig_ch, 460)
 
-        # --- Sub-tab 1.3: Arps DCA & Reserves (Log-axis & WC Anchor fixed) ---
+        # --- Sub-tab 1.3: Arps DCA & Reserves ---
         with t_dca:
             sync_choice("dca_time", all_cols, 0)
             sync_choice("dca_rate", all_cols, len(all_cols) - 1)
@@ -1183,7 +1212,6 @@ if active_ws == "ws_prod":
                                             "Abandonment Date": f"{ab_dt.strftime('%Y-%m')} ({s_rsn})",
                                         })
 
-                                        # Oil rate forecast chart — explicit Scatter economic limit & explicit log range
                                         fig = go.Figure()
                                         fig.add_trace(go.Scatter(x=hist["__dt"], y=hist["__qo"], mode="markers", name=L("History", "التاريخ"), marker=dict(color="#8494aa", size=5, opacity=.45)))
                                         fig.add_trace(go.Scatter(x=fdf["__dt"], y=fdf["__qo"], mode="markers", name=L("Fit window", "نافذة التطابق"), marker=dict(color=COLORS["green"], size=6)))
@@ -1231,7 +1259,7 @@ if active_ws == "ws_prod":
                                     except (RuntimeError, ValueError) as exc:
                                         st.error(f"{L('Fit failed to converge', 'فشل تقارب المطابقة')}: {exc}")
 
-        # --- Sub-tab 1.4: Waterflood VRR & Hall Plot (Numeric-safe & Active-injection only) ---
+        # --- Sub-tab 1.4: Waterflood VRR & Hall Plot ---
         with t_vrr:
             subsection(L("Voidage Replacement Ratio (VRR) & Hall Plot", "نسبة تعويض الفراغ (VRR) ومخطط Hall للحقن"))
 
@@ -1249,6 +1277,7 @@ if active_ws == "ws_prod":
             num_opts = ["None"] + safe_num_cols
             sync_choice("inj_col", num_opts, 0)
             sync_choice("hall_p_col", num_opts, 0)
+            sync_choice("vrr_gas_col", num_opts, 0)
             sync_choice("vrr_mode_code", PROD_MODES, PROD_MODES.index(st.session_state.get("qc_mode_code", "monthly_vol")) if st.session_state.get("qc_mode_code") in PROD_MODES else 0)
 
             v1, v2, v3 = st.columns(3)
@@ -1261,6 +1290,17 @@ if active_ws == "ws_prod":
             pr_hall = v5.number_input(L("Avg reservoir Pr (psi) for Hall", "ضغط المكمن Pr لمخطط Hall"), value=float(st.session_state["shared_pvt"]["pr"]) if st.session_state.get("shared_pvt") else 2500.0, min_value=10.0, key="hall_pr")
             vrr_cap = v6.number_input(L("VRR plot Y-axis cap (0 = auto)", "سقف محور VRR الرأسي (0 = تلقائي)"), value=3.0, min_value=0.0, max_value=50.0, step=0.5, key="vrr_ycap")
 
+            v7, v8, v9 = st.columns(3)
+            bw_vrr = v7.number_input("Bw (rb/STB)", value=1.02, min_value=0.9, max_value=1.3, step=0.01, key="vrr_bw")
+            gas_vrr_c = v8.selectbox(L("Produced gas column (optional, Mscf)", "عمود الغاز المنتج (اختياري، Mscf)"), num_opts, key="vrr_gas_col")
+            rs_vrr = v9.number_input(L("Rs (scf/STB) — for free-gas voidage", "Rs (scf/STB) — لحساب فراغ الغاز الحر"), value=0.0, min_value=0.0, step=10.0, key="vrr_rs")
+
+            v10, v11, v12 = st.columns(3)
+            bg_vrr = v10.number_input(L("Bg (rb/scf) — for free-gas voidage", "Bg (rb/scf) — لحساب فراغ الغاز الحر"), value=0.0010, min_value=1e-5, format="%.5f", key="vrr_bg")
+            hall_ptype = v11.selectbox(L("Injection pressure type", "نوع ضغط الحقن"), ["Bottomhole (BHP)", "Wellhead (add hydrostatic)"], key="hall_ptype")
+            hall_tvd = v12.number_input(L("TVD for hydrostatic (ft) — wellhead only", "العمق TVD للهيدروستاتيك (قدم) — لرأس البئر فقط"), value=0.0, min_value=0.0, step=100.0, key="hall_tvd")
+            hall_grad = 0.433  # psi/ft, fresh water gradient (friction ignored)
+
             if run_module("vrr", L("Calculate VRR & Hall Plot", "حساب VRR ومخطط Hall")):
                 d_c, o_c, w_c = st.session_state.get("qc_date", "None"), st.session_state.get("qc_oil", "None"), st.session_state.get("qc_water", "None")
                 if "None" in [d_c, o_c, inj_c]:
@@ -1271,23 +1311,28 @@ if active_ws == "ws_prod":
                     vf["__o"] = pd.to_numeric(vf[o_c], errors="coerce").fillna(0.0).clip(lower=0.0)
                     vf["__w"] = pd.to_numeric(vf[w_c], errors="coerce").fillna(0.0).clip(lower=0.0) if w_c != "None" else 0.0
                     vf["__i"] = pd.to_numeric(vf[inj_c], errors="coerce").fillna(0.0).clip(lower=0.0)
+                    vf["__g"] = pd.to_numeric(vf[gas_vrr_c], errors="coerce").fillna(0.0).clip(lower=0.0) if gas_vrr_c != "None" else 0.0
                     vf = vf.dropna(subset=["__dt"]).sort_values("__dt")
 
-                    agg = {"__o": "sum", "__w": "sum", "__i": "sum"}
+                    agg = {"__o": "sum", "__w": "sum", "__i": "sum", "__g": "sum"}
                     if p_inj_c != "None":
                         vf["__pi"] = pd.to_numeric(vf[p_inj_c], errors="coerce")
                         agg["__pi"] = "mean"
                     vf = vf.groupby("__dt", as_index=False).agg(agg)
+                    if p_inj_c != "None" and hall_ptype.startswith("Wellhead"):
+                        vf["__pi"] = vf["__pi"] + hall_grad * hall_tvd  # convert wellhead -> bottomhole pressure
 
                     # Normalize to actual interval volumes (bbl) using days_in_month for monthly rates
                     days_step = vf["__dt"].dt.days_in_month.astype(float) if vrr_mode != "daily" else pd.Series(1.0, index=vf.index)
                     if vrr_mode == "monthly_rate":
-                        vo, vw, vi = vf["__o"] * days_step, vf["__w"] * days_step, vf["__i"] * days_step
+                        vo, vw, vi, vg = vf["__o"] * days_step, vf["__w"] * days_step, vf["__i"] * days_step, vf["__g"] * days_step
                     else:
-                        vo, vw, vi = vf["__o"], vf["__w"], vf["__i"]
+                        vo, vw, vi, vg = vf["__o"], vf["__w"], vf["__i"], vf["__g"]
 
-                    voidage = vo * bo_vrr + vw * 1.02
-                    inj_res = vi * 1.02
+                    # Reservoir voidage = oil + water + free gas (produced gas minus solution gas)
+                    free_gas_scf = np.maximum(vg * 1000.0 - rs_vrr * vo, 0.0)  # produced gas in Mscf -> scf
+                    voidage = vo * bo_vrr + vw * bw_vrr + free_gas_scf * bg_vrr
+                    inj_res = vi * bw_vrr
                     # Filter near-zero voidage periods (e.g. shut-in months) so VRR doesn't spike to billions
                     pos_void = voidage[voidage > 0]
                     void_floor = max(float(pos_void.median()) * 0.05, 1.0) if not pos_void.empty else 1.0
@@ -1308,7 +1353,6 @@ if active_ws == "ws_prod":
                         (L("Total Water Injected", "إجمالي الماء المحقون"), f"{vi.sum() / 1e6:,.2f}", "MMbbl", COLORS["teal"]),
                     ])
 
-                    # VRR Chart with readable Y-axis cap
                     fig_v = go.Figure()
                     fig_v.add_trace(go.Scatter(x=vf["__dt"], y=vf["VRR_inst"], mode="markers+lines", name=L("Instantaneous VRR", "VRR اللحظي"), line=dict(color=COLORS["blue"], width=1.6), marker=dict(size=4, opacity=0.7)))
                     fig_v.add_trace(go.Scatter(x=vf["__dt"], y=vf["VRR_cum"], mode="lines", name=L("Cumulative VRR", "VRR التراكمي"), line=dict(color=COLORS["green"], width=2.8)))
@@ -1326,21 +1370,21 @@ if active_ws == "ws_prod":
                     fig_v.update_layout(title=L("Voidage Replacement Ratio (VRR)", "نسبة تعويض الفراغ المكمني (VRR)"))
                     plotly_chart(fig_v, 380)
 
-                    # Hall Plot — strictly active injection periods (Wi_step > 0 and Pinj > Pr)
+                    # Hall Plot — strictly active injection periods (Wi_step > 0 and Pbh > Pr)
                     if p_inj_c != "None":
+                        if hall_ptype.startswith("Wellhead") and hall_tvd <= 0:
+                            st.warning(L("Wellhead pressure selected but TVD = 0 — Hall Plot needs bottomhole pressure. Enter TVD to add the hydrostatic head.", "اخترت ضغط رأس البئر لكن TVD = 0 — مخطط Hall يحتاج ضغط قاع البئر. أدخل العمق لإضافة الضغط الهيدروستاتيكي."))
                         hf = vf.dropna(subset=["__pi"]).copy()
                         hf = hf[(hf["Wi_step"] > 0) & (hf["__pi"] > pr_hall)].copy()
                         if len(hf) < 5:
-                            st.info(L("Hall Plot requires at least 5 active injection records with Injection Pressure > Pr.", "مخطط Hall يتطلب 5 سجلات حقن نشطة على الأقل يكون فيها ضغط الحقن أكبر من ضغط المكمن Pr."))
+                            st.info(L("Hall Plot requires at least 5 active injection records with bottomhole injection pressure > Pr.", "مخطط Hall يتطلب 5 سجلات حقن نشطة على الأقل يكون فيها ضغط الحقن عند قاع البئر أكبر من ضغط المكمن Pr."))
                         else:
                             dp_h = (hf["__pi"] - pr_hall).values
                             dt_h = hf["days_step"].values
                             hall_psi_d = np.cumsum(dp_h * dt_h)          # psi·day
                             wi_mmbbl = np.cumsum(hf["Wi_step"].values) / 1e6  # MMbbl
 
-                            # Smooth Hall integral before computing logarithmic derivative D = d(Hall)/d(ln Wi)
                             ln_wi = np.log(np.maximum(wi_mmbbl, 1e-6))
-                            valid_step = np.diff(ln_wi, prepend=ln_wi[0] - 1.0) > 1e-6
                             hall_plot_y = hall_psi_d / 1e6  # MM psi·day
                             hall_deriv = np.full_like(hall_plot_y, np.nan)
                             if len(hall_plot_y) >= 4:
@@ -1356,7 +1400,7 @@ if active_ws == "ws_prod":
                             fig_h.update_yaxes(title_text=L("Hall Integral & Derivative (MM psi·day)", "تكامل ومشتقة Hall (مليون psi·يوم)"), rangemode="tozero", automargin=True)
                             fig_h.update_layout(title=L("Hall Plot (Upward bend = Plugging · Downward = Fracturing)", "مخطط Hall (انحناء للأعلى = انسداد · للأسفل = تكسير)"))
                             plotly_chart(fig_h, 420)
-                            
+
 # =============================================================================
 # WORKSPACE 02 — PETROPHYSICS & CORE (Techlog Scope)
 # =============================================================================
@@ -1374,13 +1418,20 @@ elif active_ws == "ws_petro":
         if f_log is not None:
             sig = f"{f_log.name}_{f_log.size}"
             if st.session_state.get("fsig_ws2_log") != sig:
-                data, ldr = parse_log_bytes(f_log.getvalue(), f_log.name)
-                if data is not None and not data.empty:
-                    st.session_state.log_df = data
-                    st.session_state.log_name = f_log.name
-                    st.session_state.log_loader_used = ldr
-                    st.session_state["fsig_ws2_log"] = sig
-                    auto_populate_petro(data)
+                try:
+                    data, ldr = parse_log_bytes(f_log.getvalue(), f_log.name)
+                except Exception as exc:
+                    data, ldr = None, ""
+                    st.error(f"{L('Could not read the log file', 'تعذر قراءة ملف المجس')}: {exc}")
+                else:
+                    if data is not None and not data.empty:
+                        st.session_state.log_df = data
+                        st.session_state.log_name = f_log.name
+                        st.session_state.log_loader_used = ldr
+                        st.session_state["fsig_ws2_log"] = sig
+                        auto_populate_petro(data)
+                    else:
+                        st.error(L("No readable data found. For LAS files make sure 'lasio' (or 'petrolib') is installed.", "لم يتم العثور على بيانات مقروءة. لملفات LAS تأكد من تثبيت المكتبة lasio أو petrolib."))
         else:
             st.session_state["fsig_ws2_log"] = ""
     with c2:
@@ -1425,6 +1476,10 @@ elif active_ws == "ws_petro":
             vsh_cut = b2.number_input("Max Vsh", min_value=0.0, max_value=1.0, step=0.05, key="p_vsh_cut")
             por_cut = b3.number_input("Min PHIE", min_value=0.0, max_value=1.0, step=0.01, key="p_por_cut")
             sw_cut = b4.number_input("Max Sw", min_value=0.0, max_value=1.0, step=0.05, key="p_sw_cut")
+            gq1, gq2, gq3 = st.columns(3)
+            gr_clean_in = gq1.number_input(L("GR clean sand (API) — optional", "GR للرمل النظيف (API) — اختياري"), value=None, step=1.0, key="p_gr_clean")
+            gr_shale_in = gq2.number_input(L("GR shale (API) — optional", "GR للطفل (API) — اختياري"), value=None, step=1.0, key="p_gr_shale")
+            phi_sh = gq3.number_input(L("Shale porosity (PHIT in shale)", "مسامية الطفل (PHIT في الطفل)"), value=0.08, min_value=0.0, max_value=0.3, step=0.01, key="p_phish")
 
         if "None" in [depth_c, gr_c, rt_c]:
             st.warning(L("Map DEPTH, GR, and RT curves.", "اربط منحنيات العمق وغاما والمقاومية."))
@@ -1456,7 +1511,12 @@ elif active_ws == "ws_petro":
                         if zone.empty:
                             st.error(L("No log samples inside selected depth zone.", "لا توجد عينات ضمن الفترة العمقية المختارة."))
                         else:
-                            gmin, gmax = zone[gr_c].quantile(0.05), zone[gr_c].quantile(0.95)
+                            # GR baselines: user-defined clean/shale values, else 5%–95% of the WHOLE cleaned log
+                            if gr_clean_in is not None and gr_shale_in is not None and gr_shale_in > gr_clean_in:
+                                gmin, gmax = float(gr_clean_in), float(gr_shale_in)
+                            else:
+                                gmin, gmax = float(work[gr_c].quantile(0.05)), float(work[gr_c].quantile(0.95))
+                                st.caption(L(f"GR baselines taken automatically from the whole log (clean ≈ {gmin:.0f}, shale ≈ {gmax:.0f} API). Enter clean/shale values in the model settings for better accuracy.", f"تم أخذ خطوط أساس GR تلقائياً من كامل المجس (نظيف ≈ {gmin:.0f}، طفل ≈ {gmax:.0f} API). أدخل القيم يدوياً في إعدادات النماذج لدقة أفضل."))
                             igr = np.clip((zone[gr_c] - gmin) / (gmax - gmin + 1e-9), 0, 1)
                             if vsh_m == "Larionov (Tertiary)": zone["VSH"] = 0.083 * (2 ** (3.7 * igr) - 1)
                             elif vsh_m == "Larionov (Older Rocks)": zone["VSH"] = 0.33 * (2 ** (2 * igr) - 1)
@@ -1477,12 +1537,15 @@ elif active_ws == "ws_petro":
                             elif por_m == "Sonic (Wyllie)" and has_d:
                                 zone["PHIT"] = np.clip((zone[dt_c] - dt_ma) / (189.0 - dt_ma), 0.001, 0.45)
                             else:
-                                zone["PHIT"] = np.clip(0.22 * (1.0 - zone["VSH"]), 0.01, 0.35)
+                                st.error(L("The selected porosity model has no valid input curves (RHOB / NPHI / DT) or ρma ≤ ρfl. Map the required curves or choose another model — no porosity was assumed.", "نموذج المسامية المختار لا يملك منحنيات صالحة (RHOB / NPHI / DT) أو أن ρma ≤ ρfl. اربط المنحنيات المطلوبة أو اختر نموذجاً آخر — لم يتم افتراض أي مسامية."))
+                                st.stop()
 
-                            zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * 0.08, 0.001, 0.45)
+                            zone["PHIE"] = np.clip(zone["PHIT"] - zone["VSH"] * phi_sh, 0.001, 0.45)
                             rt_cl = zone[rt_c].clip(lower=0.01)
 
                             if sw_m == "Simandoux (Shaly Sand)":
+                                if abs(n_v - 2.0) > 1e-9:
+                                    st.warning(L("Simandoux closed-form solution assumes n = 2; the entered n is ignored for this model.", "حل سيماندوكس المغلق يفترض n = 2؛ قيمة n المدخلة لا تُستخدم في هذا النموذج."))
                                 A = (zone["PHIE"] ** m_v) / (a_v * rw_v)
                                 B = zone["VSH"] / max(rsh_val, 0.1)
                                 sw_raw = (-B + np.sqrt(B ** 2 + 4.0 * A / rt_cl)) / (2.0 * A)
@@ -1639,40 +1702,45 @@ elif active_ws == "ws_petro":
                 else:
                     cf = st.file_uploader(L("Upload Core CSV/Excel", "تحميل ملف قياسات اللباب"), type=["csv", "xlsx", "xls"], key="core_up")
                     if cf is not None:
-                        cdf = deduplicate_columns(pd.read_csv(cf) if cf.name.lower().endswith(".csv") else pd.read_excel(cf))
-                        ccols = [str(c) for c in cdf.columns]
-                        cc1, cc2, cc3 = st.columns(3)
-                        cd_c = cc1.selectbox(L("Core Depth", "عمق اللباب"), ccols, key="c_d")
-                        cp_c = cc2.selectbox(L("Core Porosity", "مسامية اللباب"), ["None"] + ccols, key="c_p")
-                        ck_c = cc3.selectbox(L("Core Permeability (md)", "نفاذية اللباب (md)"), ["None"] + ccols, key="c_k")
-                        ez = st.session_state["evaluated_zone"].sort_values(depth_c)
-                        cdf[cd_c] = pd.to_numeric(cdf[cd_c], errors="coerce")
-                        cdf = cdf.dropna(subset=[cd_c]).sort_values(cd_c)
-                        merged = pd.merge_asof(cdf, ez[[depth_c, "PHIE", "PERM"]], left_on=cd_c, right_on=depth_c, direction="nearest", tolerance=1.0)
-                        g1, g2 = st.columns(2)
-                        with g1:
-                            if cp_c != "None":
-                                mv = merged.dropna(subset=[cp_c, "PHIE"]).copy()
-                                cphi = pd.to_numeric(mv[cp_c], errors="coerce")
-                                if cphi.median() > 1.0: cphi = cphi / 100.0
-                                fig_cp = go.Figure()
-                                fig_cp.add_trace(go.Scatter(x=cphi, y=mv["PHIE"], mode="markers", name="Core vs Log", marker=dict(size=7, color=COLORS["blue"])))
-                                fig_cp.add_trace(go.Scatter(x=[0, 0.4], y=[0, 0.4], mode="lines", name="1:1 Line", line=dict(dash="dash", color=COLORS["amber"])))
-                                fig_cp.update_xaxes(title_text="Core Porosity (v/v)")
-                                fig_cp.update_yaxes(title_text="Log PHIE (v/v)")
-                                fig_cp.update_layout(title="Porosity Calibration")
-                                plotly_chart(fig_cp, 390)
-                        with g2:
-                            if ck_c != "None":
-                                mk = merged.dropna(subset=[ck_c, "PERM"]).copy()
-                                ck_v = pd.to_numeric(mk[ck_c], errors="coerce")
-                                fig_ck = go.Figure()
-                                fig_ck.add_trace(go.Scatter(x=ck_v, y=mk["PERM"], mode="markers", name="Core vs Log K", marker=dict(size=7, color=COLORS["green"])))
-                                fig_ck.add_trace(go.Scatter(x=[0.1, 10000], y=[0.1, 10000], mode="lines", name="1:1 Line", line=dict(dash="dash", color=COLORS["amber"])))
-                                fig_ck.update_xaxes(type="log", title_text="Core K (md)")
-                                fig_ck.update_yaxes(type="log", title_text="Log K (md)")
-                                fig_ck.update_layout(title="Permeability Calibration")
-                                plotly_chart(fig_ck, 390)
+                        cdf = None
+                        try:
+                            cdf = deduplicate_columns(read_csv_robust(cf.getvalue()) if cf.name.lower().endswith(".csv") else pd.read_excel(cf))
+                        except Exception as exc:
+                            st.error(f"{L('Could not read core file', 'تعذر قراءة ملف اللباب')}: {exc}")
+                        if cdf is not None:
+                            ccols = [str(c) for c in cdf.columns]
+                            cc1, cc2, cc3 = st.columns(3)
+                            cd_c = cc1.selectbox(L("Core Depth", "عمق اللباب"), ccols, key="c_d")
+                            cp_c = cc2.selectbox(L("Core Porosity", "مسامية اللباب"), ["None"] + ccols, key="c_p")
+                            ck_c = cc3.selectbox(L("Core Permeability (md)", "نفاذية اللباب (md)"), ["None"] + ccols, key="c_k")
+                            ez = st.session_state["evaluated_zone"].sort_values(depth_c)
+                            cdf[cd_c] = pd.to_numeric(cdf[cd_c], errors="coerce")
+                            cdf = cdf.dropna(subset=[cd_c]).sort_values(cd_c)
+                            merged = pd.merge_asof(cdf, ez[[depth_c, "PHIE", "PERM"]], left_on=cd_c, right_on=depth_c, direction="nearest", tolerance=1.0)
+                            g1, g2 = st.columns(2)
+                            with g1:
+                                if cp_c != "None":
+                                    mv = merged.dropna(subset=[cp_c, "PHIE"]).copy()
+                                    cphi = pd.to_numeric(mv[cp_c], errors="coerce")
+                                    if cphi.median() > 1.0: cphi = cphi / 100.0
+                                    fig_cp = go.Figure()
+                                    fig_cp.add_trace(go.Scatter(x=cphi, y=mv["PHIE"], mode="markers", name="Core vs Log", marker=dict(size=7, color=COLORS["blue"])))
+                                    fig_cp.add_trace(go.Scatter(x=[0, 0.4], y=[0, 0.4], mode="lines", name="1:1 Line", line=dict(dash="dash", color=COLORS["amber"])))
+                                    fig_cp.update_xaxes(title_text="Core Porosity (v/v)")
+                                    fig_cp.update_yaxes(title_text="Log PHIE (v/v)")
+                                    fig_cp.update_layout(title="Porosity Calibration")
+                                    plotly_chart(fig_cp, 390)
+                            with g2:
+                                if ck_c != "None":
+                                    mk = merged.dropna(subset=[ck_c, "PERM"]).copy()
+                                    ck_v = pd.to_numeric(mk[ck_c], errors="coerce")
+                                    fig_ck = go.Figure()
+                                    fig_ck.add_trace(go.Scatter(x=ck_v, y=mk["PERM"], mode="markers", name="Core vs Log K", marker=dict(size=7, color=COLORS["green"])))
+                                    fig_ck.add_trace(go.Scatter(x=[0.1, 10000], y=[0.1, 10000], mode="lines", name="1:1 Line", line=dict(dash="dash", color=COLORS["amber"])))
+                                    fig_ck.update_xaxes(type="log", title_text="Core K (md)")
+                                    fig_ck.update_yaxes(type="log", title_text="Log K (md)")
+                                    fig_ck.update_layout(title="Permeability Calibration")
+                                    plotly_chart(fig_ck, 390)
 
             with t_ml:
                 if not SKLEARN_AVAILABLE:
@@ -1686,14 +1754,19 @@ elif active_ws == "ws_petro":
                             tgt = st.selectbox(L("Target curve", "المنحنى المستهدف"), avail, index=len(avail) - 1, key="ml_tgt")
                             if st.button(L("Train & predict", "تدريب وتوقع"), key="ml_rf_btn", type="primary", width="stretch"):
                                 feats = [c for c in avail if c != tgt]
-                                tr = work[[depth_c] + avail].dropna()
+                                tr = work[[depth_c] + avail].dropna().sort_values(depth_c).reset_index(drop=True)
                                 if len(tr) > 25:
-                                    Xtr, Xte, ytr, yte = train_test_split(tr[feats], tr[tgt], test_size=0.2, random_state=42)
+                                    # Blocked (depth-ordered) hold-out: log samples are strongly autocorrelated,
+                                    # so a random split would give an over-optimistic R².
+                                    cut = int(len(tr) * 0.8)
+                                    Xtr, Xte = tr[feats].iloc[:cut], tr[feats].iloc[cut:]
+                                    ytr, yte = tr[tgt].iloc[:cut], tr[tgt].iloc[cut:]
                                     rf = RandomForestRegressor(n_estimators=100, random_state=42).fit(Xtr, ytr)
-                                    st.success(f"Validation R² (20% holdout) = {r2_score(yte, rf.predict(Xte)):.3f}")
+                                    st.success(L(f"Validation R² (deepest 20% blocked hold-out) = {r2_score(yte, rf.predict(Xte)):.3f}", f"R² للتحقق (أعمق 20% كمجموعة اختبار منفصلة) = {r2_score(yte, rf.predict(Xte)):.3f}"))
                                     fig_m = go.Figure()
                                     fig_m.add_trace(go.Scatter(x=tr[tgt], y=tr[depth_c], name=L("Measured", "المقاس"), line=dict(color=COLORS["blue"])))
                                     fig_m.add_trace(go.Scatter(x=rf.predict(tr[feats]), y=tr[depth_c], name=L("Predicted", "المتوقع"), line=dict(color=COLORS["rose"], dash="dash")))
+                                    fig_m.add_hline(y=float(tr[depth_c].iloc[cut]), line_dash="dot", line_color="#8494aa", annotation_text=L("test zone ↓", "منطقة الاختبار ↓"))
                                     fig_m.update_yaxes(autorange="reversed", title_text=L("Depth", "العمق"))
                                     plotly_chart(fig_m, 460)
                     with m2:
@@ -1702,7 +1775,10 @@ elif active_ws == "ws_petro":
                         if st.button(L("Classify electrofacies", "تصنيف السحنات"), key="ml_km_btn", type="primary", width="stretch") and len(avail) >= 2:
                             z_ml = work[(work[depth_c] >= top) & (work[depth_c] <= base)][[depth_c] + avail].dropna().copy()
                             if len(z_ml) >= max(10, int(nf)):
-                                z_ml["Facies"] = KMeans(n_clusters=int(nf), random_state=42, n_init=10).fit_predict(StandardScaler().fit_transform(z_ml[avail])) + 1
+                                Xk = z_ml[avail].copy()
+                                if rt_c in Xk.columns:
+                                    Xk[rt_c] = np.log10(Xk[rt_c].clip(lower=0.01))  # resistivity is log-normal
+                                z_ml["Facies"] = KMeans(n_clusters=int(nf), random_state=42, n_init=10).fit_predict(StandardScaler().fit_transform(Xk)) + 1
                                 fig_f = go.Figure(go.Scatter(x=z_ml["Facies"], y=z_ml[depth_c], mode="markers", marker=dict(size=7, color=z_ml["Facies"], colorscale="Turbo", cmin=1, cmax=int(nf))))
                                 fig_f.update_yaxes(autorange="reversed", title_text=L("Depth", "العمق"))
                                 fig_f.update_xaxes(dtick=1, title_text="Facies")
@@ -1943,6 +2019,7 @@ elif active_ws == "ws_perf":
         api_n = c2[4].number_input("Oil API (°)", value=35.0, min_value=10.0, max_value=60.0, key="nd_api")
         yg_n = st.session_state.get("nd_yg", 0.75)
         sens_var = st.radio(L("Sensitivity variable", "متغير الحساسية"), ["Tubing ID (2.441 / 2.992 / 3.958 in)", "Water Cut (0 / 30 / 60 / 80%)", "Wellhead Pressure (100 / 250 / 450 psi)"], horizontal=True, key="nd_sens")
+        st.caption(L("VLP is a simplified screening-level multiphase model (constant friction factor) — validate with a commercial simulator before design decisions.", "منحنى VLP نموذج مبسّط لتقدير أولي (معامل احتكاك ثابت) — تحقق منه ببرنامج تجاري قبل أي قرار تصميمي."))
 
         if run_module("nodal_v2", L("Run Nodal sensitivity analysis", "تشغيل التحليل العقدي المتعدد")):
             if check_required({"Pr": pr_n, "Pb": pb_n, "PI": pi_n, "TVD": tvd_n}):
@@ -1995,6 +2072,8 @@ elif active_ws == "ws_perf":
         pwf_v = c[2].number_input("Test Pwf (psi)", value=None, min_value=0.0, placeholder="2000", key="v_pwf")
         pb_v = c[3].number_input("Pb (optional)", value=None, min_value=1.0, placeholder="= Pr", key="v_pb")
         if run_module("vogel_v2", L("Calculate Composite Vogel IPR", "حساب منحنى فوجل")):
+            if pr_v is not None and pwf_v is not None and pwf_v >= pr_v:
+                st.error(L("Test Pwf must be below Pr.", "يجب أن يكون Pwf الاختباري أقل من Pr."))
             if check_required({"Pr": pr_v, "q_test": qt_v, "Pwf": pwf_v}) and pwf_v < pr_v:
                 pbe = pb_v if pb_v is not None else pr_v
                 pwfa = np.linspace(0.0, pr_v, 60)
@@ -2032,11 +2111,13 @@ elif active_ws == "ws_perf":
                     if L_j >= 2.0 * re_j:
                         st.error(L("Horizontal length L must be < 2 × re.", "يجب أن يكون L أقل من 2 × re."))
                     else:
+                        rw_j = 0.328
                         beta = np.sqrt(kh_j / kv_j)
                         aj = (L_j / 2.0) * ((0.5 + np.sqrt(0.25 + (2.0 * re_j / L_j) ** 4)) ** 0.5)
-                        den = np.log((aj + np.sqrt(aj ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / 0.656)
+                        # Joshi (1988): ln[(a+sqrt(a²-(L/2)²))/(L/2)] + (β·h/L)·ln[β·h / (rw·(β+1))]
+                        den = np.log((aj + np.sqrt(aj ** 2 - (L_j / 2.0) ** 2)) / (L_j / 2.0)) + (beta * h_j / L_j) * np.log((beta * h_j) / (rw_j * (beta + 1.0)))
                         qh = (7.08e-3 * kh_j * h_j * dp_j) / (mu_j * bo_j * den)
-                        qv = (7.08e-3 * kh_j * h_j * dp_j) / (mu_j * bo_j * np.log(re_j / 0.328))
+                        qv = (7.08e-3 * kh_j * h_j * dp_j) / (mu_j * bo_j * np.log(re_j / rw_j))
                         show_metrics([(L("Horizontal Qh", "الأفقي Qh"), f"{qh:,.0f}", "STB/D", COLORS["blue"]), (L("Vertical Qv", "الرأسي Qv"), f"{qv:,.0f}", "STB/D", COLORS["violet"]), (L("Gain", "المضاعفة"), f"{qh/qv:.2f}×", "", COLORS["green"])])
 
         with st.expander(L("Radial flow · Darcy (PSS, rw = 0.328 ft)", "الجريان الشعاعي · دارسي")):
@@ -2053,6 +2134,8 @@ elif active_ws == "ws_perf":
             if run_module("darcy_v2", L("Calculate Darcy rate", "حساب معدل دارسي")):
                 if check_required({"k": k_d, "h": h_d, "Pr": pr_d, "Pwf": pwf_d, "μo": mu_d, "Bo": bo_d, "re": re_d, "s": sk_d}):
                     den = np.log(re_d / 0.328) - 0.75 + sk_d
+                    if not (pr_d > pwf_d and den > 0):
+                        st.error(L("Check inputs: need Pr > Pwf and ln(re/rw) − 0.75 + s > 0.", "تحقق من المدخلات: يلزم Pr > Pwf وأن يكون ln(re/rw) − 0.75 + s موجباً."))
                     if pr_d > pwf_d and den > 0:
                         show_metrics([(L("Darcy oil rate", "معدل دارسي"), f"{(7.08e-3 * k_d * h_d * (pr_d - pwf_d)) / (mu_d * bo_d * den):,.1f}", "STB/D", COLORS["blue"])])
 
@@ -2133,13 +2216,16 @@ elif active_ws == "ws_perf":
             kw = c[0].number_input("ko (md)", value=None, min_value=0.01, placeholder="50", key="c_kh")
             hw = c[1].number_input("h (ft)", value=None, min_value=1.0, placeholder="50", key="c_h")
             hpw = c[2].number_input("hp (ft)", value=None, min_value=0.5, placeholder="20", key="c_hp")
-            c2 = st.columns(3)
+            c2 = st.columns(4)
             dr = c2[0].number_input("Δρ (g/cc)", value=None, min_value=0.01, placeholder="0.25", key="c_sg")
             muw = c2[1].number_input("μo (cP)", value=None, min_value=0.01, placeholder="1.2", key="c_mu")
             bow = c2[2].number_input("Bo (rb/STB)", value=None, min_value=0.5, placeholder="1.15", key="c_bo")
+            re_cn = c2[3].number_input("re (ft)", value=1000.0, min_value=10.0, key="c_re")
             if run_module("coning_v2", L("Calculate critical rate", "حساب المعدل الحرج")):
+                if hpw is not None and hw is not None and hpw >= hw:
+                    st.error(L("Perforated interval hp must be less than h.", "يجب أن يكون hp (الفترة المثقبة) أقل من h."))
                 if check_required({"ko": kw, "h": hw, "hp": hpw, "Δρ": dr, "μo": muw, "Bo": bow}) and hpw < hw:
-                    qc = (0.001535 * kw * dr * (hw ** 2 - hpw ** 2)) / (muw * bow * np.log(1000.0 / 0.328))
+                    qc = (0.001535 * kw * dr * (hw ** 2 - hpw ** 2)) / (muw * bow * np.log(re_cn / 0.328))
                     show_metrics([(L("Critical oil rate Qc", "المعدل الحرج Qc"), f"{qc:,.1f}", "STB/D", COLORS["amber"])])
 
 # =============================================================================
@@ -2190,8 +2276,14 @@ elif active_ws == "ws_res":
                 else:
                     ooip = run_mc_simulation(dists["area"], dists["thick"], dists["poro"], dists["sw"], dists["boi"])
                     p90, p50, p10 = np.percentile(ooip, [10, 50, 90])
-                    show_metrics([("P90 · Proven", f"{p90/1e6:.2f}", "MMSTB", COLORS["amber"]), ("P50 · Probable", f"{p50/1e6:.2f}", "MMSTB", COLORS["green"]), ("P10 · Possible", f"{p10/1e6:.2f}", "MMSTB", COLORS["blue"]), (L("Mean", "المتوسط"), f"{np.mean(ooip)/1e6:.2f}", "MMSTB", COLORS["violet"])])
-                    record_summary("05 · Monte Carlo OOIP", {"P90": f"{p90/1e6:.2f} MMSTB", "P50": f"{p50/1e6:.2f} MMSTB", "P10": f"{p10/1e6:.2f} MMSTB"})
+                    show_metrics([
+                        (L("P90 · Low case", "P90 · الحالة المتحفظة"), f"{p90/1e6:.2f}", "MMSTB", COLORS["amber"]),
+                        (L("P50 · Mid case", "P50 · الحالة الوسطى"), f"{p50/1e6:.2f}", "MMSTB", COLORS["green"]),
+                        (L("P10 · High case", "P10 · الحالة المتفائلة"), f"{p10/1e6:.2f}", "MMSTB", COLORS["blue"]),
+                        (L("Mean", "المتوسط"), f"{np.mean(ooip)/1e6:.2f}", "MMSTB", COLORS["violet"]),
+                    ])
+                    st.caption(L("Results are OOIP (in-place volumes), not reserves. P90 = value exceeded with 90% probability.", "النتائج هي OOIP (حجم في المكان) وليست احتياطياً. P90 = القيمة التي يتم تجاوزها باحتمال 90%."))
+                    record_summary("05 · Monte Carlo OOIP", {"P90 (low)": f"{p90/1e6:.2f} MMSTB", "P50 (mid)": f"{p50/1e6:.2f} MMSTB", "P10 (high)": f"{p10/1e6:.2f} MMSTB"})
                     fig = go.Figure(go.Histogram(x=ooip / 1e6, nbinsx=50, marker_color=COLORS["teal"], opacity=0.82))
                     for val, nm, cl in [(p90, "P90", COLORS["amber"]), (p50, "P50", COLORS["green"]), (p10, "P10", COLORS["blue"])]:
                         fig.add_vline(x=val / 1e6, line_dash="dash", line_color=cl, annotation_text=nm)
@@ -2207,10 +2299,11 @@ elif active_ws == "ws_res":
         rsi_mb = i3.number_input("Rsi (scf/STB)", value=600.0, min_value=0.0, key="mb_rsi")
         bgi_mb = i4.number_input("Bgi (rb/scf)", value=0.00085, min_value=1e-5, format="%.5f", key="mb_bgi")
         m_mb = i5.number_input("Gas cap m", value=0.0, min_value=0.0, step=0.1, key="mb_m")
-        j1, j2, j3 = st.columns(3)
+        j1, j2, j3, j4 = st.columns(4)
         cw_mb = j1.number_input("cw (1/psi)", value=3.0e-6, format="%.1e", key="mb_cw")
         cf_mb = j2.number_input("cf (1/psi)", value=4.0e-6, format="%.1e", key="mb_cf")
         swi_mb = j3.number_input("Swi (v/v)", value=0.22, min_value=0.01, max_value=0.8, key="mb_swi")
+        bw_mb = j4.number_input("Bw (rb/STB)", value=1.02, min_value=0.9, max_value=1.3, step=0.01, key="mb_bw")
 
         mb_init = pd.DataFrame({
             "P (psia)": [3100.0, 2700.0, 2300.0, 1950.0],
@@ -2228,7 +2321,7 @@ elif active_ws == "ws_res":
                 st.warning(L("Enter at least 2 complete pressure-production rows.", "أدخل صفين مكتملين على الأقل."))
             else:
                 dp = np.maximum(pi_mb - mb["P (psia)"].values, 0.0)
-                F = mb["Np (MMSTB)"].values * (mb["Bo (rb/STB)"].values + (mb["Rp (scf/STB)"].values - mb["Rs (scf/STB)"].values) * mb["Bg (rb/scf)"].values) + mb["Wp (MMSTB)"].values * 1.02
+                F = mb["Np (MMSTB)"].values * (mb["Bo (rb/STB)"].values + (mb["Rp (scf/STB)"].values - mb["Rs (scf/STB)"].values) * mb["Bg (rb/scf)"].values) + mb["Wp (MMSTB)"].values * bw_mb
                 Eo = (mb["Bo (rb/STB)"].values - boi_mb) + (rsi_mb - mb["Rs (scf/STB)"].values) * mb["Bg (rb/scf)"].values
                 Eg = boi_mb * ((mb["Bg (rb/scf)"].values / bgi_mb) - 1.0)
                 Efw = (1.0 + m_mb) * boi_mb * ((cw_mb * swi_mb + cf_mb) / (1.0 - swi_mb)) * dp
@@ -2251,8 +2344,9 @@ elif active_ws == "ws_res":
                         ("Depletion (DDI)", f"{ddi*100:.1f}", "%", COLORS["amber"]),
                         ("Gas Cap (SDI)", f"{sdi*100:.1f}", "%", COLORS["rose"]),
                         ("Compaction (CDI)", f"{cdi*100:.1f}", "%", COLORS["violet"]),
-                        ("Water Drive (WDI)", f"{wdi*100:.1f}", "%", COLORS["blue"]),
+                        ("Water Drive (WDI, residual)", f"{wdi*100:.1f}", "%", COLORS["blue"]),
                     ])
+                    st.caption(L("N is fitted assuming no aquifer, so WDI is the residual (1 − DDI − SDI − CDI), not an independent aquifer calculation.", "قيمة N محسوبة بافتراض عدم وجود aquifer، لذلك WDI هو الباقي (1 − DDI − SDI − CDI) وليس حساباً مستقلاً للدفع المائي."))
                     record_summary("05 · Oil Material Balance", {"Dynamic OOIP (N)": f"{N_dyn:,.2f} MMSTB", "Dominant Drive": max([("Depletion", ddi), ("Gas Cap", sdi), ("Compaction", cdi), ("Water", wdi)], key=lambda x: x[1])[0]})
                     c_l, c_r = st.columns([3, 2])
                     with c_l:
