@@ -40,7 +40,7 @@ except Exception:
 
 APP_ROOT = Path(__file__).resolve().parent
 st.set_page_config(
-    page_title="Sirte Reservoir Atlas V2.0 | أطلس سرت للمكامن",
+    page_title="Sirte Reservoir Atlas V1.0 | أطلس سرت للمكامن",
     page_icon=str(APP_ROOT / "logo.png") if (APP_ROOT / "logo.png").exists() else None,
     layout="wide",
     initial_sidebar_state="expanded",
@@ -636,7 +636,7 @@ if st.session_state.pop("pending_apply_petro", False) and st.session_state.get("
 with st.sidebar:
     st.markdown(
         f'<div class="sr-brand"><div class="sr-brand-logo">{logo_img(36)}</div>'
-        f'<div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V2.0", "أطلس سرت للمكامن · V2.0")}</span></div></div>',
+        f'<div><strong>SIRTE</strong><span>{L("Reservoir Atlas · V1.0", "أطلس سرت للمكامن · V1.0")}</span></div></div>',
         unsafe_allow_html=True,
     )
     st.markdown(f'<div class="settings-label">{L("WORKSPACES", "الوحدات الهندسية")}</div>', unsafe_allow_html=True)
@@ -671,11 +671,11 @@ report_tag = " | ".join(filter(None, [
 st.markdown(
     f'''<section class="sr-hero"><div class="sr-hero-main"><div class="sr-hero-logo">{logo_img(56)}</div>
     <div><div class="sr-eyebrow"><i></i>{L("Sirte Oil Company · Integrated Reservoir Engineering Suite", "شركة سرت لإنتاج وتصنيع النفط والغاز · منظومة هندسة المكامن المتكاملة")}</div>
-    <h1>{L("Sirte Reservoir <span>Atlas V2.0</span>", "أطلس سرت <span>للمكامن V2.0</span>")}</h1>
+    <h1>{L("Sirte Reservoir <span>Atlas V1.0</span>", "أطلس سرت <span>للمكامن V1.0</span>")}</h1>
     <p>{L("Unified surveillance, formation evaluation, fluid/rock simulation prep, well performance, and material-balance suite.", "منظومة موحّدة لمراقبة الإنتاج، وتقييم التكوينات، وتجهيز مدخلات المحاكاة، وأداء الآبار، والموازنة المادية.")}</p></div></div>
     <div class="sr-hero-footer"><div class="sr-stats">
     <div class="sr-stat"><strong>06</strong><span>{L("Workspaces", "وحدات هندسية")}</span></div>
-    <div class="sr-stat"><strong>.INC</strong><span>{L("ECLIPSE export", "تصدير المحاكاة")}</span></div>
+    <div class="sr-stat"><strong>.INC</strong><span>{L("Simulation export", "تصدير المحاكاة")}</span></div>
     <div class="sr-stat"><strong>SYNC</strong><span>{L("Cross-module", "ربط تلقائي")}</span></div>
     <div class="sr-stat"><strong>AI</strong><span>{L("Diagnostics & ML", "تشخيص وتعلّم آلي")}</span></div>
     </div><div class="sr-project">{escape(report_tag)}</div></div></section>''',
@@ -2457,7 +2457,7 @@ st.markdown(
     f'''<footer class="sr-footer">
         <div class="sr-footer-author">{L("Designed & Developed by <span>NASR BALASH</span>", "تصميم وتطوير المهندس <span>نصر بلاش</span>")}</div>
         <div class="sr-footer-review">{L("Equations Review: Mohsen Ali", "المراجعة الفنية: محسن علي")}</div>
-        <div class="sr-footer-org">{logo_img(30)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V2.0", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V2.0")}</span></div>
+        <div class="sr-footer-org">{logo_img(30)}<span>{L("Sirte Oil Company · Reservoir Engineering Department · Reservoir Atlas V1.0", "شركة سرت لإنتاج وتصنيع النفط والغاز · إدارة هندسة المكامن · أطلس المكامن V1.0")}</span></div>
     </footer>''',
     unsafe_allow_html=True,
 )
