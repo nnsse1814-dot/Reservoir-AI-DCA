@@ -1,5 +1,7 @@
 import base64
 import io
+import os
+import tempfile
 from html import escape
 from pathlib import Path
 
@@ -21,6 +23,7 @@ try:
     from sklearn.cluster import KMeans
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.metrics import r2_score
+    from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import StandardScaler
     SKLEARN_AVAILABLE = True
 except ImportError:
@@ -31,6 +34,7 @@ try:
     PETROLIB_AVAILABLE = True
     PETROLIB_VER = getattr(petrolib, "__version__", "2.x")
 except Exception:
+    petrolib = None
     PETROLIB_AVAILABLE = False
     PETROLIB_VER = ""
 
@@ -53,6 +57,7 @@ st.session_state.setdefault("prod_file_sig", "")
 st.session_state.setdefault("log_df", None)
 st.session_state.setdefault("log_name", "")
 st.session_state.setdefault("log_file_sig", "")
+st.session_state.setdefault("log_loader_used", "")
 
 with st.sidebar:
     st.markdown('<div class="settings-label">INTERFACE / الواجهة</div>', unsafe_allow_html=True)
@@ -65,6 +70,15 @@ DARK = selected_theme == "Dark"
 
 def L(english: str, arabic: str) -> str:
     return arabic if LANG == "ar" else english
+
+
+def prod_mode_options() -> list[str]:
+    """Unified production data format options shared across QC and DCA tabs."""
+    return [
+        L("Monthly volume (STB/Month)", "حجم شهري (STB/Month)"),
+        L("Daily volume (STB/day produced)", "حجم يومي منتَج (STB/day)"),
+        L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)"),
+    ]
 
 
 def run_module(key: str, label: str) -> bool:
@@ -94,6 +108,23 @@ def sync_choice(key: str, options: list[str], default_idx: int = 0) -> None:
     """Ensure session_state value is valid in current language/options."""
     if st.session_state.get(key) not in options:
         st.session_state[key] = options[default_idx]
+
+
+def deduplicate_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Ensure unique, stripped string column names to avoid DataFrame/Series collisions."""
+    seen: dict[str, int] = {}
+    new_cols: list[str] = []
+    for c in df.columns:
+        name = str(c).strip() or "Column"
+        if name in seen:
+            seen[name] += 1
+            new_cols.append(f"{name}_{seen[name]}")
+        else:
+            seen[name] = 0
+            new_cols.append(name)
+    out = df.copy()
+    out.columns = new_cols
+    return out
 
 
 # -----------------------------------------------------------------------------
@@ -167,8 +198,7 @@ h1,h2,h3,h4 {{ letter-spacing:-.025em; }}
 .metric-label i {{ flex:0 0 auto;width:6px;height:6px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 10%,transparent); }}
 .metric-value {{ margin-top:16px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:clamp(19px,1.8vw,25px);font-weight:600;letter-spacing:-.05em; }}
 .metric-value small {{ color:var(--muted);font-family:'Inter',sans-serif;font-size:8px;letter-spacing:0;margin-inline-start:5px; }}
-.panel {{ padding:15px 16px;margin:8px 0 15px;background:var(--surface);border:1px solid var(--border);border-radius:13px; }}
-.panel-title {{ color:var(--soft);font-size:11px;font-weight:650;margin-bottom:10px; }}
+.panel-title {{ color:var(--soft);font-size:11px;font-weight:650;margin-bottom:8px; }}
 .subsection {{ display:flex;align-items:center;gap:8px;margin:18px 0 10px;font-size:12px;font-weight:650; }}
 .subsection:before {{ width:3px;height:14px;content:'';background:var(--blue);border-radius:5px; }}
 .empty {{ padding:38px 24px;margin:18px 0;text-align:center;background:radial-gradient(ellipse 55% 70% at 50% 0%,rgba(91,140,255,.08),transparent),var(--surface);border:1px dashed var(--border);border-radius:15px; }}
@@ -180,6 +210,7 @@ h1,h2,h3,h4 {{ letter-spacing:-.025em; }}
 [data-testid="stExpander"] {{ background:var(--surface);border:1px solid var(--border);border-radius:12px;margin-bottom:9px; }}
 [data-testid="stExpander"] details {{ border:0; }}
 [data-testid="stExpander"] summary {{ color:var(--soft);font-size:11px;font-weight:600; }}
+[data-testid="stVerticalBlockBorderWrapper"] {{ background:var(--surface);border-color:var(--border) !important;border-radius:13px; }}
 .stTextInput input,.stNumberInput input,[data-testid="stSelectbox"] [data-baseweb="select"]>div {{ min-height:39px;color:var(--text);background:var(--input);border:1px solid var(--border);border-radius:9px;font-size:11px; }}
 .stButton>button,.stDownloadButton>button,.stFormSubmitButton>button {{ min-height:39px;color:#f7faff;background:linear-gradient(180deg,#6d9cff,#4b7bec);border:1px solid rgba(151,181,255,.3);border-radius:9px;font-size:10px;font-weight:650;box-shadow:0 6px 17px rgba(40,88,183,.16); }}
 .stButton>button:hover,.stDownloadButton>button:hover {{ transform:translateY(-1px);border-color:#9db9ff; }}
@@ -326,12 +357,61 @@ def arps_equation(t, qi, b, di):
 
 def fix_two_digit_years(date_series: pd.Series) -> pd.Series:
     """Fix 2-digit historical years (e.g. 1961–1975) parsed by pandas as 2061–2075."""
-    current_year = pd.Timestamp.now().year
-    future_mask = date_series.dt.year > current_year
+    cutoff_year = pd.Timestamp.now().year + 10
+    future_mask = date_series.dt.year > cutoff_year
     if future_mask.any():
         date_series = date_series.copy()
         date_series.loc[future_mask] = date_series.loc[future_mask] - pd.DateOffset(years=100)
     return date_series
+
+
+# -----------------------------------------------------------------------------
+# PetroLib open-source safe bridge (LAS reader + petrophysics fallback)
+# -----------------------------------------------------------------------------
+
+def load_las_via_petrolib(raw_bytes: bytes) -> tuple[pd.DataFrame | None, str]:
+    """Try reading a LAS file via open-source petrolib first, then fall back to lasio."""
+    if PETROLIB_AVAILABLE:
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".las", delete=False) as tmp:
+                tmp.write(raw_bytes)
+                tmp_path = tmp.name
+
+            # Attempt common petrolib LAS loaders across v1.x / v2.x releases
+            file_reader = getattr(petrolib, "file_reader", None)
+            loader = getattr(file_reader, "load_las", None) if file_reader is not None else getattr(petrolib, "load_las", None)
+            if callable(loader):
+                res = loader(tmp_path)
+                if isinstance(res, pd.DataFrame) and not res.empty:
+                    df = res.reset_index() if res.index.name else res.copy()
+                    return deduplicate_columns(df), f"PetroLib v{PETROLIB_VER}"
+                if isinstance(res, tuple):
+                    for item in res:
+                        if isinstance(item, pd.DataFrame) and not item.empty:
+                            df = item.reset_index() if item.index.name else item.copy()
+                            return deduplicate_columns(df), f"PetroLib v{PETROLIB_VER}"
+                        if hasattr(item, "df") and callable(item.df):
+                            df = item.df().reset_index()
+                            return deduplicate_columns(df), f"PetroLib v{PETROLIB_VER}"
+                if hasattr(res, "df") and callable(res.df):
+                    df = res.df().reset_index()
+                    return deduplicate_columns(df), f"PetroLib v{PETROLIB_VER}"
+        except Exception:
+            pass
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+
+    if LASIO_AVAILABLE:
+        text = raw_bytes.decode("utf-8", errors="replace")
+        df = lasio.read(io.StringIO(text)).df().reset_index()
+        return deduplicate_columns(df), "lasio"
+
+    return None, ""
 
 
 # -----------------------------------------------------------------------------
@@ -410,6 +490,7 @@ def auto_populate_petro_state(df: pd.DataFrame) -> None:
         st.session_state["p_por_m"] = "Density"
 
     rho_ma_est = 2.65
+    dt_ma_est = 55.5
     if has_rhob:
         rhob_s = pd.to_numeric(tmp[rhob_c], errors="coerce")
         if gr_c != "None":
@@ -420,10 +501,12 @@ def auto_populate_petro_state(df: pd.DataFrame) -> None:
             med_rho = float(rhob_s.median())
         if 2.67 <= med_rho <= 2.82:
             rho_ma_est = 2.71
+            dt_ma_est = 47.5
 
     st.session_state["p_vsh_m"] = "Larionov (Tertiary)"
     st.session_state["p_rhoma"] = rho_ma_est
     st.session_state["p_rhofl"] = 1.00
+    st.session_state["p_dtma"] = dt_ma_est
     st.session_state["p_rw"] = 0.050
     st.session_state["p_a"] = 1.0
     st.session_state["p_m"] = 2.0
@@ -456,11 +539,10 @@ if st.session_state.pop("pending_clean_to_dca", False):
         st.session_state.production_df = clean_payload.copy()
         st.session_state.production_name = f"CLEAN_{st.session_state.production_name}"
         auto_populate_prod_state(clean_payload)
-        st.session_state["dca_mode_lbl"] = (
-            L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)")
-            if clean_mode != "daily"
-            else L("Daily volume / rate (STB/D)", "يومي (STB/D)")
-        )
+        modes = prod_mode_options()
+        synced_mode = modes[2] if clean_mode != "daily" else modes[1]
+        st.session_state["dca_mode_lbl"] = synced_mode
+        st.session_state["qc_mode_lbl"] = synced_mode
         st.session_state["clean_sent_notice"] = True
 
 
@@ -478,40 +560,47 @@ def smart_read_ofm(uploaded_file) -> pd.DataFrame | None:
         df.dropna(how="all", inplace=True)
         df.dropna(how="all", axis=1, inplace=True)
         df.reset_index(drop=True, inplace=True)
-        header_idx = -1
-        for i in range(min(15, len(df))):
-            row_values = [str(value).lower() for value in df.iloc[i].values]
-            if any(key in value for value in row_values for key in ["date", "oil", "rate", "qo", "time", "stb"]):
-                header_idx = i
-                break
-        if header_idx != -1:
-            df.columns = df.iloc[header_idx]
-            df = df.iloc[header_idx + 1:]
-            df.reset_index(drop=True, inplace=True)
-        return df.loc[:, df.columns.notna()]
+
+        keywords = ["date", "oil", "rate", "qo", "time", "stb"]
+        cols_lower = [str(c).strip().lower() for c in df.columns]
+        has_valid_header = any(k in c for c in cols_lower for k in keywords) and not all(c.startswith("unnamed") for c in cols_lower)
+
+        if not has_valid_header:
+            header_idx = -1
+            for i in range(min(15, len(df))):
+                row_values = [str(value).strip().lower() for value in df.iloc[i].values]
+                if any(key in value for value in row_values for key in keywords):
+                    header_idx = i
+                    break
+            if header_idx != -1:
+                df.columns = df.iloc[header_idx]
+                df = df.iloc[header_idx + 1:].reset_index(drop=True)
+
+        df = df.loc[:, df.columns.notna()].copy()
+        return deduplicate_columns(df)
     except Exception as exc:
         st.error(f"{L('Could not read production data', 'تعذر قراءة بيانات الإنتاج')}: {exc}")
         return None
 
 
-def read_log_data(uploaded_file) -> pd.DataFrame | None:
+def read_log_data(uploaded_file) -> tuple[pd.DataFrame | None, str]:
     try:
         uploaded_file.seek(0)
         name = uploaded_file.name.lower()
         if name.endswith(".las"):
-            if not LASIO_AVAILABLE:
-                st.error(L("Install lasio to read LAS files.", "ثبّت مكتبة lasio لقراءة ملفات LAS."))
-                return None
-            text = uploaded_file.read().decode("utf-8", errors="replace")
-            return lasio.read(io.StringIO(text)).df().reset_index()
+            if not PETROLIB_AVAILABLE and not LASIO_AVAILABLE:
+                st.error(L("Install petrolib or lasio to read LAS files.", "ثبّت مكتبة petrolib أو lasio لقراءة ملفات LAS."))
+                return None, ""
+            raw_bytes = uploaded_file.read()
+            return load_las_via_petrolib(raw_bytes)
         if name.endswith(".csv"):
-            return pd.read_csv(uploaded_file)
+            return deduplicate_columns(pd.read_csv(uploaded_file)), "CSV"
         if name.endswith((".xls", ".xlsx")):
-            return pd.read_excel(uploaded_file)
-        return None
+            return deduplicate_columns(pd.read_excel(uploaded_file)), "Excel"
+        return None, ""
     except Exception as exc:
         st.error(f"{L('Could not read well log', 'تعذر قراءة المجس البئري')}: {exc}")
-        return None
+        return None, ""
 
 
 def production_upload(key: str) -> None:
@@ -541,11 +630,12 @@ def log_upload(key: str) -> None:
         if file is not None:
             sig = f"{file.name}_{file.size}"
             if st.session_state.log_file_sig != sig:
-                data = read_log_data(file)
+                data, loader_name = read_log_data(file)
                 if data is not None and not data.empty:
                     st.session_state.log_df = data
                     st.session_state.log_name = file.name
                     st.session_state.log_file_sig = sig
+                    st.session_state.log_loader_used = loader_name
                     auto_populate_petro_state(data)
     with right:
         template = pd.DataFrame({"DEPTH": [3000, 3000.5], "GR": [45.2, 46.1], "RT": [10.5, 11.2], "RHOB": [2.25, 2.26], "NPHI": [.15, .14], "DT": [72, 71.5]})
@@ -592,7 +682,7 @@ def perform_data_qc(
 
     total_rows = len(work)
     work["is_dup"] = work.duplicated(subset=[date_col], keep="last")
-    work["shut_in"] = (work[hrs_col] == 0) | (work[oil_col] == 0)
+    work["shut_in"] = ((work[hrs_col] == 0) | (work[oil_col] == 0)) if data_mode == "daily" else (work[oil_col] == 0)
     work["partial_lt_min"] = (work[hrs_col] > 0) & (work[hrs_col] < min_hrs) if data_mode == "daily" else False
     work["hrs_gt_24"] = (work[hrs_col] > max_hrs) if data_mode == "daily" else False
     work["neg_volume"] = (work[[oil_col, water_col, gas_col]] < 0).any(axis=1)
@@ -692,10 +782,13 @@ def calculate_surveillance_metrics(
         cleaned.loc[cleaned["out_WC"], "WC"] = wc_med_fill.loc[cleaned["out_WC"]]
         wc_safe = cleaned.loc[cleaned["out_WC"], "WC"].clip(0.0, 0.999)
         cleaned.loc[cleaned["out_WC"], "q_w"] = cleaned.loc[cleaned["out_WC"], "q_o"] * (wc_safe / (1.0 - wc_safe))
-    return p, sm, cleaned
+        cleaned["WOR"] = (cleaned["q_w"] / cleaned["q_o"].replace(0, np.nan)).fillna(0.0)
+
+    sm_clean = cleaned[["q_o", "q_w", "WC", "WOR", "GOR"]].rolling(roll_win, center=True, min_periods=3).median()
+    return p, sm, cleaned, sm_clean
 
 
-def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str) -> go.Figure:
+def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str, show_outliers: bool = True) -> go.Figure:
     fig = make_subplots(
         rows=2, cols=2,
         subplot_titles=(
@@ -716,8 +809,9 @@ def surveillance_dashboard(p: pd.DataFrame, sm: pd.DataFrame, trend_label: str) 
 
     fig.add_trace(go.Scatter(x=p.index, y=p["GOR"], mode="markers", name="GOR", marker=dict(color="#8494aa", size=4, opacity=.45)), row=2, col=1)
     fig.add_trace(go.Scatter(x=sm.index, y=sm["GOR"], mode="lines", name=f"GOR {trend_label}", line=dict(color=COLORS["amber"], width=2.5)), row=2, col=1)
-    outliers = p[p["out_GOR"]]
-    fig.add_trace(go.Scatter(x=outliers.index, y=outliers["GOR"], mode="markers", name=L("GOR outliers", "قيم GOR الشاذة"), marker=dict(color=COLORS["rose"], symbol="x", size=6)), row=2, col=1)
+    if show_outliers:
+        outliers = p[p["out_GOR"]]
+        fig.add_trace(go.Scatter(x=outliers.index, y=outliers["GOR"], mode="markers", name=L("GOR outliers", "قيم GOR الشاذة"), marker=dict(color=COLORS["rose"], symbol="x", size=6)), row=2, col=1)
 
     fig.add_trace(go.Scatter(x=p.index, y=p["Np"], mode="lines", name="Np", line=dict(color=COLORS["blue"], width=2.2), fill="tozeroy"), row=2, col=2)
     fig.update_layout(height=700, hovermode="x unified", showlegend=True)
@@ -770,11 +864,7 @@ with TABS[0]:
         for k in ["qc_date", "qc_hours", "qc_oil", "qc_water", "qc_gas"]:
             sync_choice(k, options)
 
-        qc_mode_opts = [
-            L("Monthly volume (STB/Month)", "حجم شهري (STB/Month)"),
-            L("Daily volume / rate (STB/D)", "يومي (STB/D)"),
-            L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)"),
-        ]
+        qc_mode_opts = prod_mode_options()
         sync_choice("qc_mode_lbl", qc_mode_opts)
 
         out_opts = [
@@ -821,7 +911,9 @@ with TABS[0]:
                 if valid.empty:
                     st.error(L("No valid producing records remain after QC.", "لا توجد سجلات إنتاج صالحة بعد فحص الجودة."))
                 else:
-                    p, sm, cleaned = calculate_surveillance_metrics(valid, date_col, hrs_use, oil_col, water_use, gas_use, data_mode=data_mode, outlier_action=out_action)
+                    p, sm, cleaned, sm_clean = calculate_surveillance_metrics(
+                        valid, date_col, hrs_use, oil_col, water_use, gas_use, data_mode=data_mode, outlier_action=out_action
+                    )
                     n_outliers = int((p["out_GOR"] | p["out_WC"]).sum())
                     show_metrics([
                         (L("Total records", "إجمالي السجلات"), f"{audit['total']:,}", "", "#a78bfa"),
@@ -832,7 +924,9 @@ with TABS[0]:
                     ])
 
                     trend_lbl = L("6-month median", "وسيط 6 أشهر") if data_mode != "daily" else L("30-day median", "وسيط 30 يومًا")
-                    plotly_chart(surveillance_dashboard(p, sm, trend_lbl))
+                    plot_df = p if out_action == "flag" else cleaned
+                    plot_sm = sm if out_action == "flag" else sm_clean
+                    plotly_chart(surveillance_dashboard(plot_df, plot_sm, trend_lbl, show_outliers=(out_action == "flag")))
 
                     with st.expander(L(f"Detailed QC error report ({len(issues_df)} flagged rows)", f"تقرير الأخطاء المفصّل ({len(issues_df)} صف به مشكلة)"), expanded=False):
                         if issues_df.empty and n_outliers == 0:
@@ -868,7 +962,7 @@ with TABS[0]:
                             st.rerun()
 
 # =============================================================================
-# 02 — Petrophysics (Auto-detect & Auto-fill from LAS + PetroLib Bridge)
+# 02 — Petrophysics (Auto-detect & Auto-fill from LAS + Open-Source PetroLib)
 # =============================================================================
 with TABS[1]:
     petro_badge = (
@@ -887,7 +981,8 @@ with TABS[1]:
     if df_log is None or df_log.empty:
         empty_state(L("Load a well log to begin", "حمّل مجسًا بئريًا للبدء"), L("Upload LAS, CSV or Excel above — curves, depth zone, and parameters will be auto-filled automatically.", "حمّل ملف LAS أو CSV أو Excel أعلاه — سيتم التعرف على المنحنيات وتعبئة الخانات تلقائياً."))
     else:
-        st.caption(f"{L('Active file', 'الملف النشط')}: **{st.session_state.log_name}** · {len(df_log):,} {L('samples', 'عينة')} · {L('Inputs auto-filled from log (editable)', 'تمت تعبئة الخانات تلقائياً من المجس ويمكن تعديلها')}")
+        loader_tag = f" · {L('Reader', 'القارئ')}: {st.session_state.log_loader_used}" if st.session_state.log_loader_used else ""
+        st.caption(f"{L('Active file', 'الملف النشط')}: **{st.session_state.log_name}** · {len(df_log):,} {L('samples', 'عينة')}{loader_tag} · {L('Inputs auto-filled from log (editable)', 'تمت تعبئة الخانات تلقائياً من المجس ويمكن تعديلها')}")
         log_columns = [str(column) for column in df_log.columns]
         options = ["None"] + log_columns
         for k in ["p_depth", "p_gr", "p_rt", "p_rhob", "p_nphi", "p_dt"]:
@@ -904,18 +999,19 @@ with TABS[1]:
 
         for k, v in [
             ("p_vsh_m", "Larionov (Tertiary)"), ("p_por_m", "Density"),
-            ("p_rhoma", 2.65), ("p_rhofl", 1.00), ("p_rw", 0.050),
+            ("p_rhoma", 2.65), ("p_rhofl", 1.00), ("p_dtma", 55.5), ("p_rw", 0.050),
             ("p_a", 1.0), ("p_m", 2.0), ("p_n", 2.0),
             ("p_vsh_cut", 0.40), ("p_por_cut", 0.10), ("p_sw_cut", 0.50),
         ]:
             st.session_state.setdefault(k, v)
 
         with st.expander(L("Petrophysical model, Archie constants & net-pay cut-offs (auto-filled)", "النموذج البتروفيزيائي وثوابت أرتشي وحدود الصافي (تعبئة تلقائية)"), expanded=False):
-            p1, p2, p3, p4 = st.columns(4)
+            p1, p2, p3, p4, p5 = st.columns(5)
             vsh_method = p1.selectbox(L("Shale-volume method", "طريقة حجم الطفل الصفحي"), ["Larionov (Tertiary)", "Larionov (Older Rocks)", "Linear", "Clavier", "Steiber"], key="p_vsh_m")
             por_method = p2.selectbox(L("Porosity method", "طريقة حساب المسامية"), ["Density", "Neutron-Density (RMS)", "Sonic (Wyllie)"], key="p_por_m")
             rho_ma = p3.number_input(L("Matrix density (g/cc)", "كثافة الصخر الأم (g/cc)"), step=0.01, key="p_rhoma")
             rho_fl = p4.number_input(L("Fluid density (g/cc)", "كثافة المائع (g/cc)"), step=0.05, key="p_rhofl")
+            dt_ma = p5.number_input(L("Matrix Δt (μs/ft)", "زمن عبور الصخر Δtma"), min_value=35.0, max_value=80.0, step=0.5, key="p_dtma")
             a1, a2, a3, a4 = st.columns(4)
             rw_val = a1.number_input(L("Formation-water resistivity Rw", "مقاومية ماء التكوين Rw"), min_value=0.0001, step=0.01, format="%.3f", key="p_rw")
             archie_a = a2.number_input(L("Tortuosity factor a", "معامل الالتواء a"), min_value=0.01, step=0.1, key="p_a")
@@ -987,7 +1083,7 @@ with TABS[1]:
                                     phin = np.clip(nphi_vals, 0.001, 0.45)
                                     zone["PHIT"] = np.sqrt((phid ** 2 + phin ** 2) / 2.0)
                                 elif por_method == "Sonic (Wyllie)" and has_dt:
-                                    zone["PHIT"] = np.clip((zone[dt_col] - 55.5) / (189.0 - 55.5), 0.001, 0.45)
+                                    zone["PHIT"] = np.clip((zone[dt_col] - dt_ma) / (189.0 - dt_ma), 0.001, 0.45)
                                 elif has_rhob and rho_ma > rho_fl:
                                     zone["PHIT"] = np.clip((rho_ma - zone[rhob_col]) / (rho_ma - rho_fl), 0.001, 0.45)
                                 else:
@@ -1004,7 +1100,9 @@ with TABS[1]:
                                 st.session_state["evaluated_zone"] = zone.copy()
                                 st.session_state["evaluated_archie"] = (archie_a, archie_m, archie_n, rw_val, depth_col, gr_col, rt_col, rhob_col, nphi_col)
 
-                                step = float(np.median(np.diff(zone[depth_col]))) if len(zone) > 1 else 0.5
+                                diffs = np.diff(zone[depth_col].values)
+                                pos_diffs = diffs[diffs > 0]
+                                step = float(np.median(pos_diffs)) if len(pos_diffs) > 0 else 0.5
                                 gross = base - top
                                 net_res = zone["NET_RES"].sum() * step
                                 net_pay = zone["NET_PAY"].sum() * step
@@ -1012,19 +1110,19 @@ with TABS[1]:
                                 hpv = float((pay["PHIE"] * (1.0 - pay["SW"])).sum() * step) if not pay.empty else 0.0
 
                                 show_metrics([
-                                    (L("Gross / Net pay", "الإجمالي / الصافي المنتج"), f"{gross:.1f} / {net_pay:.1f}", "ft", COLORS["green"]),
-                                    (L("Net reservoir", "صافي المكمن"), f"{net_res:.1f}", "ft", COLORS["blue"]),
+                                    (L("Gross / Net pay", "الإجمالي / الصافي المنتج"), f"{gross:.1f} / {net_pay:.1f}", "ft/m", COLORS["green"]),
+                                    (L("Net reservoir", "صافي المكمن"), f"{net_res:.1f}", "ft/m", COLORS["blue"]),
                                     (L("Net-to-gross", "نسبة الصافي للإجمالي"), f"{net_pay / gross * 100 if gross > 0 else 0:.1f}", "%", COLORS["amber"]),
                                     (L("Pay avg PHIE", "متوسط مسامية Pay"), f"{pay['PHIE'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["teal"]),
                                     (L("Pay avg Sw", "متوسط التشبع المائي"), f"{pay['SW'].mean() * 100 if not pay.empty else 0:.1f}", "%", COLORS["rose"]),
-                                    (L("Hydrocarbon column HPV", "عمود الهيدروكربون HPV"), f"{hpv:.2f}", "ft", "#a78bfa"),
+                                    (L("Hydrocarbon column HPV", "عمود الهيدروكربون HPV"), f"{hpv:.2f}", "ft/m", "#a78bfa"),
                                 ])
                                 export_columns = [depth_col, gr_col, rt_col, "VSH", "PHIT", "PHIE", "SW", "BVW", "NET_RES", "NET_PAY"]
                                 download_csv(L("Export interpreted log", "تصدير المنحنى المفسَّر"), zone[export_columns], f"Petrophysics_{well_name or 'Well'}.csv", "petro_export")
 
                                 # --- Auto Perforation Interval Recommender ---
                                 subsection(L("Recommended perforation intervals (auto-detected)", "فترات التثقيب المقترحة تلقائياً (Perforation Intervals)"))
-                                min_perf_ft = 2.0  # Minimum continuous thickness (ft)
+                                min_perf_thick = 2.0
                                 pay_flag = zone["NET_PAY"].values
                                 depths = zone[depth_col].values
 
@@ -1035,25 +1133,25 @@ with TABS[1]:
                                     if pay_flag[idx] == 1 and not in_pay:
                                         in_pay = True
                                         start_idx = idx
-                                    elif (pay_flag[idx] == 0 or idx == len(pay_flag) - 1) and in_pay:
+                                    if in_pay and (pay_flag[idx] == 0 or idx == len(pay_flag) - 1):
                                         end_idx = idx if pay_flag[idx] == 1 else idx - 1
                                         in_pay = False
-                                        seg = zone.iloc[start_idx : end_idx + 1]
-                                        thick_ft = float(depths[end_idx] - depths[start_idx]) + step
-                                        if thick_ft >= min_perf_ft:
+                                        seg = zone.iloc[start_idx: end_idx + 1]
+                                        thick = float(depths[end_idx] - depths[start_idx]) + step
+                                        if thick >= min_perf_thick:
                                             seg_hpv = float((seg["PHIE"] * (1.0 - seg["SW"])).sum() * step)
                                             intervals.append({
-                                                "Top (ft)": round(float(depths[start_idx]), 1),
-                                                "Base (ft)": round(float(depths[end_idx]), 1),
-                                                "Net Pay (ft)": round(thick_ft, 1),
+                                                "Top": round(float(depths[start_idx]), 1),
+                                                "Base": round(float(depths[end_idx]), 1),
+                                                "Net Pay": round(thick, 1),
                                                 "Avg PHIE (%)": round(float(seg["PHIE"].mean() * 100), 1),
                                                 "Avg Sw (%)": round(float(seg["SW"].mean() * 100), 1),
                                                 "Avg Vsh (%)": round(float(seg["VSH"].mean() * 100), 1),
-                                                "HPV (ft)": round(seg_hpv, 2),
+                                                "HPV": round(seg_hpv, 2),
                                             })
 
                                 if intervals:
-                                    perf_df = pd.DataFrame(intervals).sort_values("HPV (ft)", ascending=False).reset_index(drop=True)
+                                    perf_df = pd.DataFrame(intervals).sort_values("HPV", ascending=False).reset_index(drop=True)
                                     perf_df.insert(0, "Rank", range(1, len(perf_df) + 1))
                                     st.dataframe(perf_df, width="stretch", hide_index=True)
                                     download_csv(
@@ -1063,8 +1161,8 @@ with TABS[1]:
                                         "perf_export",
                                     )
                                 else:
-                                    st.info(L(f"No continuous pay interval ≥ {min_perf_ft:.1f} ft met the current cut-offs.", f"لا توجد فترة منتجة متصلة بسماكة ≥ {min_perf_ft:.1f} قدم تحقق الحدود الحالية."))
-                                    
+                                    st.info(L(f"No continuous pay interval ≥ {min_perf_thick:.1f} depth units met the current cut-offs.", f"لا توجد فترة منتجة متصلة بسماكة ≥ {min_perf_thick:.1f} تحقق الحدود الحالية."))
+
                                 fig = make_subplots(rows=1, cols=5, shared_yaxes=True, horizontal_spacing=0.02, subplot_titles=("GR", "Vshale", "RT", "Porosity", "Sw / Net Pay"))
                                 fig.add_trace(go.Scatter(x=zone[gr_col], y=zone[depth_col], name="GR", line=dict(color=COLORS["green"], width=1.3)), row=1, col=1)
                                 fig.add_trace(go.Scatter(x=zone["VSH"], y=zone[depth_col], name="VSH", fill="tozerox", line=dict(color=COLORS["amber"], width=1.3)), row=1, col=2)
@@ -1145,7 +1243,7 @@ with TABS[1]:
                     if not SKLEARN_AVAILABLE:
                         st.error(L("Install scikit-learn for machine-learning tools.", "ثبّت مكتبة scikit-learn لاستخدام أدوات التعلّم الآلي."))
                     else:
-                        available = list(dict.fromkeys([curve for curve in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if curve != "None"]))
+                        available = list(dict.fromkeys([curve for curve in [gr_col, rt_col, rhob_col, nphi_col, dt_col] if curve != "None" and curve != depth_col]))
                         m1, m2 = st.columns(2)
                         with m1:
                             subsection(L("Random Forest synthetic-log prediction", "توقع المنحنى الاصطناعي بالغابات العشوائية"))
@@ -1154,18 +1252,22 @@ with TABS[1]:
                                 if st.button(L("Train model & predict", "تدريب النموذج والتوقع"), key="train_rf", type="primary", width="stretch"):
                                     features = [curve for curve in available if curve != target]
                                     training = work[[depth_col] + available].dropna(subset=available)
-                                    if len(training) > 20:
+                                    if len(training) > 25:
+                                        X_tr, X_te, y_tr, y_te = train_test_split(
+                                            training[features], training[target], test_size=0.2, random_state=42
+                                        )
                                         forest = RandomForestRegressor(n_estimators=100, random_state=42)
-                                        forest.fit(training[features], training[target])
+                                        forest.fit(X_tr, y_tr)
+                                        test_r2 = r2_score(y_te, forest.predict(X_te))
                                         prediction = forest.predict(training[features])
-                                        st.success(f"R² = {r2_score(training[target], prediction):.3f}")
+                                        st.success(f"{L('Validation R² (20% holdout)', 'معامل التحديد للاختبار R² (عينة تحقق 20%)')} = {test_r2:.3f}")
                                         fig_ml = go.Figure()
                                         fig_ml.add_trace(go.Scatter(x=training[target], y=training[depth_col], name=L("Measured", "المقاس"), line=dict(color=COLORS["blue"])))
                                         fig_ml.add_trace(go.Scatter(x=prediction, y=training[depth_col], name=L("Predicted", "المتوقع"), line=dict(color=COLORS["rose"], dash="dash")))
                                         fig_ml.update_yaxes(autorange="reversed", title_text=L("Depth", "العمق"))
                                         plotly_chart(fig_ml, 500)
                                     else:
-                                        st.warning(L("Insufficient overlapping samples.", "العينات الصالحة المتداخلة غير كافية."))
+                                        st.warning(L("Insufficient overlapping samples (need > 25).", "العينات الصالحة المتداخلة غير كافية (يلزم أكثر من 25 عينة)."))
                         with m2:
                             subsection(L("K-Means electrofacies", "السحنات الكهربائية بطريقة K-Means"))
                             n_facies = st.number_input(L("Number of electrofacies (2–8)", "عدد السحنات الكهربائية (2–8)"), value=None, min_value=2, max_value=8, step=1, placeholder="4", key="ml_n_facies")
@@ -1173,7 +1275,7 @@ with TABS[1]:
                                 if check_required({L("Number of electrofacies", "عدد السحنات"): n_facies}):
                                     zone = work[(work[depth_col] >= top) & (work[depth_col] <= base)].copy()
                                     cluster_data = zone[[depth_col] + available].dropna().copy()
-                                    if len(cluster_data) > 10:
+                                    if len(cluster_data) >= max(10, int(n_facies)):
                                         scaled = StandardScaler().fit_transform(cluster_data[available])
                                         cluster_data["Facies"] = KMeans(n_clusters=int(n_facies), random_state=42, n_init=10).fit_predict(scaled) + 1
                                         fig_facies = go.Figure(go.Scatter(x=cluster_data["Facies"], y=cluster_data[depth_col], mode="markers", marker=dict(size=8, color=cluster_data["Facies"], colorscale="Turbo", cmin=1, cmax=int(n_facies)), text=cluster_data["Facies"], hovertemplate="Facies: %{x}<br>Depth: %{y}"))
@@ -1210,11 +1312,7 @@ with TABS[2]:
         sync_choice("dca_water", opt_dca, 0)
         sync_choice("dca_press", opt_dca, 0)
 
-        dca_mode_opts = [
-            L("Monthly volume (STB/Month)", "حجم شهري (STB/Month)"),
-            L("Daily volume / rate (STB/D)", "يومي (STB/D)"),
-            L("Monthly avg daily rate (STB/D)", "معدل يومي بصفوف شهرية (STB/D)"),
-        ]
+        dca_mode_opts = prod_mode_options()
         sync_choice("dca_mode_lbl", dca_mode_opts, 0)
 
         scale_opts = [L("Logarithmic", "لوغاريتمي"), L("Linear", "خطي")]
@@ -1311,14 +1409,16 @@ with TABS[2]:
 
                                 try:
                                     qi_guess = float(q_fit[0])
+                                    qi_lower = max(min(qi_guess * 0.1, float(np.min(q_fit)) * 0.5), 1e-6)
+                                    qi_upper = max(float(np.max(q_fit)) * 2.0, qi_guess * 3.0, qi_lower * 10.0)
                                     if arps_model == "Exponential (b = 0)":
-                                        popt, _ = curve_fit(lambda t, qi, di: arps_equation(t, qi, 0.0, di), t_fit_m, q_fit, p0=[qi_guess, 0.01], bounds=([qi_guess * 0.1, 1e-5], [qi_guess * 3.0, 1.0]), maxfev=25000)
+                                        popt, _ = curve_fit(lambda t, qi, di: arps_equation(t, qi, 0.0, di), t_fit_m, q_fit, p0=[qi_guess, 0.01], bounds=([qi_lower, 1e-5], [qi_upper, 1.0]), maxfev=25000)
                                         qi_opt, b_opt, di_opt = popt[0], 0.0, popt[1]
                                     elif arps_model == "Harmonic (b = 1)":
-                                        popt, _ = curve_fit(lambda t, qi, di: arps_equation(t, qi, 1.0, di), t_fit_m, q_fit, p0=[qi_guess, 0.01], bounds=([qi_guess * 0.1, 1e-5], [qi_guess * 3.0, 1.0]), maxfev=25000)
+                                        popt, _ = curve_fit(lambda t, qi, di: arps_equation(t, qi, 1.0, di), t_fit_m, q_fit, p0=[qi_guess, 0.01], bounds=([qi_lower, 1e-5], [qi_upper, 1.0]), maxfev=25000)
                                         qi_opt, b_opt, di_opt = popt[0], 1.0, popt[1]
                                     else:
-                                        popt, _ = curve_fit(arps_equation, t_fit_m, q_fit, p0=[qi_guess, 0.3, 0.01], bounds=([qi_guess * 0.1, 0.0, 1e-5], [qi_guess * 3.0, 1.0, 1.0]), maxfev=25000)
+                                        popt, _ = curve_fit(arps_equation, t_fit_m, q_fit, p0=[qi_guess, 0.3, 0.01], bounds=([qi_lower, 0.0, 1e-5], [qi_upper, 1.0, 1.0]), maxfev=25000)
                                         qi_opt, b_opt, di_opt = popt
 
                                     if b_opt < 1e-4:
@@ -1414,7 +1514,9 @@ with TABS[2]:
                                     fig.add_shape(type="line", x0=ab_iso, x1=ab_iso, y0=0, y1=1, yref="paper", line=dict(color=COLORS["rose"], dash="dash", width=1.6))
                                     fig.update_xaxes(title_text=L("Calendar date", "التاريخ"))
                                     y_max_val = max(float(hist["__qo"].max()), float(np.max(q_fut[: stop_idx + 1])), float(dca_econ_input)) * 1.3
-                                    y_min_val = max(min(float(hist["__qo"].quantile(0.02)), float(dca_econ_input)) * 0.5, 1.0)
+                                    y_min_val = max(min(float(hist["__qo"].quantile(0.02)), float(dca_econ_input)) * 0.5, 1e-2)
+                                    if y_max_val <= y_min_val:
+                                        y_max_val = y_min_val * 10.0
                                     if scale == scale_opts[0]:
                                         fig.update_yaxes(type="log", title_text="Oil Rate (STB/D)", range=[np.log10(y_min_val), np.log10(y_max_val)])
                                     else:
@@ -1463,12 +1565,12 @@ with TABS[3]:
         columns = st.columns(3)
         for column, (key, label, phs) in zip(columns, groups[row_start:row_start + 3]):
             with column:
-                st.markdown(f'<div class="panel"><div class="panel-title">{escape(label)}</div>', unsafe_allow_html=True)
-                minimum = st.number_input(L("Min", "الأدنى"), value=None, min_value=0.0, key=f"mc_{key}_min", step=0.01 if key == "boi" else 1.0, placeholder=phs[0])
-                mode = st.number_input(L("Most likely", "الأرجح"), value=None, min_value=0.0, key=f"mc_{key}_mode", step=0.01 if key == "boi" else 1.0, placeholder=phs[1])
-                maximum = st.number_input(L("Max", "الأعلى"), value=None, min_value=0.0, key=f"mc_{key}_max", step=0.01 if key == "boi" else 1.0, placeholder=phs[2])
-                distributions[key] = (minimum, mode, maximum)
-                st.markdown('</div>', unsafe_allow_html=True)
+                with st.container(border=True):
+                    st.markdown(f'<div class="panel-title">{escape(label)}</div>', unsafe_allow_html=True)
+                    minimum = st.number_input(L("Min", "الأدنى"), value=None, min_value=0.0, key=f"mc_{key}_min", step=0.01 if key == "boi" else 1.0, placeholder=phs[0])
+                    mode = st.number_input(L("Most likely", "الأرجح"), value=None, min_value=0.0, key=f"mc_{key}_mode", step=0.01 if key == "boi" else 1.0, placeholder=phs[1])
+                    maximum = st.number_input(L("Max", "الأعلى"), value=None, min_value=0.0, key=f"mc_{key}_max", step=0.01 if key == "boi" else 1.0, placeholder=phs[2])
+                    distributions[key] = (minimum, mode, maximum)
 
     if run_module("monte", L("Run Monte Carlo simulation", "تشغيل محاكاة مونت كارلو")):
         flat_req = {f"{k} ({t})": val for k, vals in distributions.items() for t, val in zip(["Min", "Mode", "Max"], vals)}
@@ -1667,11 +1769,12 @@ with TABS[6]:
         pr_v = c[0].number_input(L("Reservoir pressure Pr (psi)", "ضغط المكمن Pr (psi)"), value=None, min_value=1.0, placeholder="3000", key="v_pr")
         q_test = c[1].number_input(L("Test rate (STB/D)", "معدل الاختبار (STB/D)"), value=None, min_value=0.01, placeholder="1000", key="v_q")
         pwf_test = c[2].number_input(L("Test Pwf (psi)", "ضغط القاع المتدفق Pwf (psi)"), value=None, min_value=0.0, placeholder="2000", key="v_pwf")
-        pb_v = c[3].number_input(L("Bubble point Pb (optional)", "نقطة الفقاعة Pb (اختياري)"), value=None, min_value=0.0, placeholder="= Pr", key="v_pb")
+        pb_v = c[3].number_input(L("Bubble point Pb (optional)", "نقطة الفقاعة Pb (اختياري)"), value=None, min_value=1.0, placeholder="= Pr", key="v_pb")
         if run_module("tool_vogel", run_label):
             if check_required({"Pr": pr_v, "q_test": q_test, "Pwf": pwf_test}):
                 if pwf_test < pr_v:
                     pb_eff = pb_v if pb_v is not None else pr_v
+                    pb_safe = max(pb_eff, 1e-6)
                     pwf_arr = np.linspace(0.0, pr_v, 60)
                     if pr_v <= pb_eff:
                         denom = 1.0 - 0.2 * (pwf_test / pr_v) - 0.8 * ((pwf_test / pr_v) ** 2)
@@ -1683,14 +1786,14 @@ with TABS[6]:
                         if pwf_test >= pb_eff:
                             j_val = q_test / (pr_v - pwf_test)
                         else:
-                            vogel_part = 1.0 - 0.2 * (pwf_test / pb_eff) - 0.8 * ((pwf_test / pb_eff) ** 2)
+                            vogel_part = 1.0 - 0.2 * (pwf_test / pb_safe) - 0.8 * ((pwf_test / pb_safe) ** 2)
                             j_val = q_test / ((pr_v - pb_eff) + (pb_eff / 1.8) * vogel_part)
                         qb = j_val * (pr_v - pb_eff)
                         qmax = qb + (j_val * pb_eff) / 1.8
                         q_arr = np.where(
                             pwf_arr >= pb_eff,
                             j_val * (pr_v - pwf_arr),
-                            qb + (j_val * pb_eff / 1.8) * (1.0 - 0.2 * (pwf_arr / pb_eff) - 0.8 * ((pwf_arr / pb_eff) ** 2)),
+                            qb + (j_val * pb_eff / 1.8) * (1.0 - 0.2 * (pwf_arr / pb_safe) - 0.8 * ((pwf_arr / pb_safe) ** 2)),
                         )
                         mode_txt = L("Undersaturated (Composite IPR)", "غير مشبع (IPR مركب)")
 
@@ -1805,8 +1908,8 @@ with TABS[6]:
         if run_module("tool_pz", run_label):
             try:
                 pz = edited_pz.apply(pd.to_numeric, errors="coerce").dropna()
-                if len(pz) < 2:
-                    st.warning(L("Enter at least two complete rows.", "أدخل صفّين مكتملين على الأقل."))
+                if len(pz) < 2 or pz["Gp (BSCF)"].nunique() < 2:
+                    st.warning(L("Enter at least two complete rows with distinct Gp values.", "أدخل صفّين مكتملين على الأقل بقيم Gp مختلفة."))
                 elif (pz["Z-factor"] <= 0).any():
                     st.error(L("Z-factor must be positive.", "يجب أن يكون معامل z موجباً."))
                 else:
